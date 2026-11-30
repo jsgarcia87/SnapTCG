@@ -12,6 +12,12 @@
 const TRAY_KEY = "kardlume_scan_tray";
 let bandeja = [];          // [{ uid, card, candidates, qty, revisar }]
 let ultimaAlta = { id: null, t: 0 };
+let carpetaBandeja = (() => { try { return sessionStorage.getItem("kardlume_scan_folder") || ""; } catch { return ""; } })();
+
+function guardarCarpetaBandeja(v) {
+  carpetaBandeja = normalizarCarpeta(v);
+  try { sessionStorage.setItem("kardlume_scan_folder", carpetaBandeja); } catch { /* opcional */ }
+}
 
 function guardarBandeja() {
   try {
@@ -99,6 +105,9 @@ function renderBandeja() {
   add.textContent = !editable ? "Colección en solo lectura" : copias ? `Añadir ${copias} a la colección` : "Añadir a la colección";
   document.getElementById("scan-tray-clear").hidden = !copias;
   document.getElementById("scan-tray").classList.toggle("is-empty", !copias);
+  const fi = document.getElementById("scan-tray-folder");
+  if (fi && document.activeElement !== fi) fi.value = carpetaBandeja;
+  if (typeof actualizarOpcionesCarpeta === "function") actualizarOpcionesCarpeta();
 
   list.innerHTML = bandeja.map(b => {
     const c = b.card;
@@ -144,14 +153,14 @@ async function añadirBandejaAColeccion() {
   const btn = document.getElementById("scan-tray-add");
   btn.disabled = true;
   btn.textContent = "Guardando…";
-  const n = await collectionAddBatch(bandeja.map(b => ({ card: b.card, qty: b.qty })));
+  const n = await collectionAddBatch(bandeja.map(b => ({ card: carpetaBandeja ? { ...b.card, carpeta: carpetaBandeja } : b.card, qty: b.qty })));
   if (!n) { renderBandeja(); return; }
   bandeja = [];
   guardarBandeja();
   renderBandeja();
   cerrarEscaner();
   if (typeof switchTab === "function") switchTab("collection");
-  showDeckToast(`${n} carta${n === 1 ? "" : "s"} añadida${n === 1 ? "" : "s"} a tu colección`, "success");
+  showDeckToast(`${n} carta${n === 1 ? "" : "s"} añadida${n === 1 ? "" : "s"} a tu colección${carpetaBandeja ? ` · carpeta «${carpetaBandeja}»` : ""}`, "success");
 }
 
 /* ───────────── Hoja de una carta: edición, acabado, cantidad ───────────── */

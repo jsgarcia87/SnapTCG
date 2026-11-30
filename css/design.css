@@ -2430,3 +2430,16 @@ body.scanner-open .scan-tray.is-empty { max-height: none; }
 .set-card-num { position: absolute; left: 4px; bottom: 4px; padding: 1px 6px; border-radius: 6px; background: rgba(15, 23, 42, 0.85); color: #FFFFFF; font-size: 11px; font-weight: 700; }
 .set-card-flag { position: absolute; right: 4px; top: 4px; padding: 1px 6px; border-radius: 6px; background: #F9F8F8; color: #0F172A; font-size: 10px; font-weight: 800; border: 1px solid #E5E4EA; }
 .set-card.owned { outline: 2px solid #AFF33F; outline-offset: 1px; }
+
+/* ───────────── Carpetas / binders (v3.23) ───────────── */
+.folder-chips { display: flex; gap: 8px; overflow-x: auto; padding: 2px 0 8px; margin: 12px 0 0; scrollbar-width: none; }
+.folder-chips::-webkit-scrollbar { display: none; }
+.folder-chip { flex: none; min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--border-color); background: #FFFFFF; color: #0F172A; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.folder-chip span { color: #5B5C78; font-weight: 600; margin-left: 4px; }
+.folder-chip.active { background: #0F172A; border-color: #0F172A; color: #FFFFFF; }
+.folder-chip.active span { color: #B8B9CC; }
+.folder-summary { margin: 0 0 4px; font-size: 13px; font-weight: 700; }
+.detail-folder { margin: 0 0 14px; display: flex; flex-direction: column; gap: 8px; }
+.detail-folder input, .scan-tray-folder input { flex: 1 1 140px; min-width: 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--border-color); background: #FFFFFF; color: inherit; font: inherit; }
+.scan-tray-folder { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; }
+.scan-tray-folder input { min-height: 40px; }

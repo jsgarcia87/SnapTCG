@@ -64,7 +64,7 @@ function analysisHtml() {
 
 /* ───────────── CSV ───────────── */
 
-const CSV_COLS = ["juego", "id", "nombre", "edicion", "numero", "idioma", "variante", "estado", "cantidad", "coste_eur", "precio", "moneda", "valor_total", "fecha_precio"];
+const CSV_COLS = ["juego", "id", "nombre", "edicion", "numero", "idioma", "variante", "estado", "cantidad", "coste_eur", "precio", "moneda", "valor_total", "fecha_precio", "carpeta"];
 
 const csvCell = (v) => {
   const s = v == null ? "" : String(v);
@@ -77,7 +77,7 @@ function collectionToCsv() {
   collection.forEach(e => {
     const c = e.card, p = parseFloat(getCardActivePrice(c));
     lines.push([c.tipo, c.id, c.nombre, c.set, c.localId, c.lang || "en", c.selectedVariant || "normal", c.condition || "NM", e.qty,
-      csvNum(c.coste), csvNum(p), c.moneda || "eur", csvNum(p > 0 ? p * e.qty : null), priceDate(c) ? String(priceDate(c)).slice(0, 10) : ""]
+      csvNum(c.coste), csvNum(p), c.moneda || "eur", csvNum(p > 0 ? p * e.qty : null), priceDate(c) ? String(priceDate(c)).slice(0, 10) : "", c.carpeta || ""]
       .map(csvCell).join(";"));
   });
   return "﻿" + lines.join("\r\n");
@@ -146,6 +146,8 @@ async function importCollectionCsv(file) {
         const v = get(r, "variante"); if (v) card.selectedVariant = v;
         const coste = parseDec(get(r, "coste_eur"));
         if (coste != null && coste >= 0) card.coste = coste;
+        const carpeta = normalizarCarpeta(get(r, "carpeta"));
+        if (carpeta) card.carpeta = carpeta;
         const key = entryKey(card);
         const existente = collection.find(e => e.key === key);
         if (existente) {
@@ -153,6 +155,7 @@ async function importCollectionCsv(file) {
             const prev = parseFloat(existente.card.coste);
             existente.card.coste = prev >= 0 ? (prev * existente.qty + coste * qty) / (existente.qty + qty) : coste;
           }
+          if (carpeta && !existente.card.carpeta) existente.card.carpeta = carpeta;
           existente.qty += qty;
         } else collection.push({ key, card, qty });
         ok++;

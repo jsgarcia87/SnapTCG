@@ -2,7 +2,7 @@
   Project: Kard Lume
   Kard Lume Design System 
   Author: Sangar Studio
-  Version: 3.22.0
+  Version: 3.23.0
   Focus: Accessibility, Intuitiveness, and Visual Excellence
 -->
 <!DOCTYPE html>
@@ -20,7 +20,7 @@
   <meta property="og:title" content="Kard Lume">
   <meta property="og:description" content="Busca, escanea y valora cartas de Pokémon TCG y Magic: The Gathering.">
   <meta name="author" content="Sangar Studio">
-  <meta name="version" content="3.22.0">
+  <meta name="version" content="3.23.0">
   <title>Kard Lume — Escáner y Constructor de Mazos TCG</title>
   <meta name="description" content="Busca, escanea y valora cartas de Pokémon TCG y Magic: The Gathering. Construye y guarda tus mazos.">
   
@@ -249,6 +249,10 @@
                 <button type="button" class="link-btn" id="scan-tray-clear" onclick="vaciarBandeja()" hidden>Vaciar</button>
               </div>
               <ul class="scan-tray-list" id="scan-tray-list"></ul>
+              <label class="scan-tray-folder" id="scan-tray-folder-wrap">
+                <span>Carpeta</span>
+                <input type="text" id="scan-tray-folder" list="folder-options" maxlength="40" autocomplete="off" placeholder="Opcional: Binder 1…" oninput="guardarCarpetaBandeja(this.value)">
+              </label>
               <button type="button" class="btn-primary scan-tray-add" id="scan-tray-add" onclick="añadirBandejaAColeccion()" disabled>Añadir a la colección</button>
             </section>
             <div class="scan-item-sheet" id="scan-item-sheet" hidden onclick="if(event.target===this) cerrarItemBandeja()"></div>
@@ -514,8 +518,15 @@
 
           <!-- Precio de compra y alertas: plegado (se usa menos que ver el precio y añadir) -->
           <details class="detail-more" id="detail-more">
-            <summary>Precio de compra y alertas</summary>
+            <summary>Carpeta, precio de compra y alertas</summary>
             <!-- Precio de compra: base para calcular ganancia o pérdida -->
+            <div class="detail-folder" id="detail-folder">
+              <label class="detail-label" for="folder-input">Carpeta</label>
+              <div class="cost-row">
+                <input type="text" id="folder-input" list="folder-options" maxlength="40" autocomplete="off" placeholder="Ej: Binder 1 (opcional)" oninput="onFolderInput(this.value)">
+                <button type="button" class="link-btn" id="btn-save-folder" onclick="guardarCarpetaActual()" style="display:none">Guardar carpeta</button>
+              </div>
+            </div>
             <div class="detail-cost" id="detail-cost">
               <label class="detail-label" for="cost-input">Precio de compra por carta (€)</label>
               <div class="cost-row">
@@ -582,6 +593,7 @@
   <script src="js/charts.js"></script>
   <script src="js/api.js"></script>
   <script src="js/cardmatch.js"></script>
+  <datalist id="folder-options"></datalist>
   <script src="js/scanner.js"></script>
   <script src="js/scantray.js"></script>
   <script src="js/deckbuilder.js"></script>

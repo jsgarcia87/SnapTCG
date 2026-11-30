@@ -15,7 +15,7 @@ const SUPABASE_JS_SRI = "sha384-WmjsOVSSw3JNqIKfmDU35+uddOzBdP9PlYIWCg7xdnVOesjW
 let collection = [];          // [{ card, qty }]
 let sbClient = null;
 let sbSession = null;
-let collectionFilter = { game: "all", finish: "all", lang: "all", sort: "value-desc", text: "" };
+let collectionFilter = { game: "all", finish: "all", lang: "all", sort: "value-desc", text: "", folder: "all" };   // folder: "all" | "_none" | nombre
 let colTab = location.hash === "#cuenta" ? "cuenta" : "cartas";   // pestañas de Colección: cartas | analisis | cuenta
 
 /** Clave de una fila de colección: la misma carta en otra variante, estado o idioma es otra fila. */
@@ -172,6 +172,41 @@ async function persistCollectionEntry(entry, removed) {
   await persistCost(entry, removed);
 }
 
+/* ───────────── Carpetas (binders) ───────────── */
+
+/** Nombre de carpeta limpio (sin espacios sobrantes, máx. 40 caracteres) o "". */
+const normalizarCarpeta = (n) => String(n ?? "").replace(/\s+/g, " ").trim().slice(0, 40);
+
+/** Carpetas existentes: [{ nombre, filas, copias, valor (€) }] por nombre. Una carpeta existe mientras tenga cartas. */
+function carpetasDeLaColeccion() {
+  const map = new Map();
+  collection.forEach(e => {
+    const n = normalizarCarpeta(e.card.carpeta);
+    if (!n) return;
+    const f = map.get(n) || { nombre: n, filas: 0, copias: 0, valor: 0, sinPrecio: 0 };
+    f.filas++; f.copias += e.qty;
+    const v = toEur(parseFloat(getCardActivePrice(e.card)), e.card.moneda);
+    if (v > 0) f.valor += v * e.qty; else f.sinPrecio += e.qty;
+    map.set(n, f);
+  });
+  return [...map.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+}
+
+/** Mueve una fila a una carpeta (nombre vacío = sacarla de la carpeta). */
+async function collectionSetFolder(key, nombre) {
+  if (!canEditCollection()) return false;
+  const entry = collection.find(e => e.key === key);
+  if (!entry) return false;
+  const n = normalizarCarpeta(nombre);
+  if (n) entry.card.carpeta = n; else delete entry.card.carpeta;
+  await persistCollectionEntry(entry, false);
+  if (collectionFilter.folder !== "all" && collectionFilter.folder !== "_none" && !carpetasDeLaColeccion().some(f => f.nombre === collectionFilter.folder)) collectionFilter.folder = "all";
+  renderCollection();
+  return true;
+}
+
+function setFolderFilter(encoded) { collectionFilter.folder = decodeURIComponent(encoded); renderCollection(); }
+
 /** Suma `qty` copias de una carta a la colección en memoria (sin guardar). Devuelve la fila. */
 function addToCollectionMemory(card, variant = null, condition = null, qty = 1) {
   const cardToSave = {
@@ -184,6 +219,9 @@ function addToCollectionMemory(card, variant = null, condition = null, qty = 1) 
   const coste = card.coste == null || card.coste === "" ? NaN : parseFloat(card.coste);
   if (coste >= 0) cardToSave.coste = coste; else delete cardToSave.coste;
 
+  const carpeta = normalizarCarpeta(card.carpeta);
+  if (carpeta) cardToSave.carpeta = carpeta; else delete cardToSave.carpeta;
+
   const key = entryKey(cardToSave);
   let entry = collection.find(e => e.key === key);
   if (entry) {
@@ -191,6 +229,7 @@ function addToCollectionMemory(card, variant = null, condition = null, qty = 1) 
       const previo = parseFloat(entry.card.coste);
       entry.card.coste = previo >= 0 ? (previo * entry.qty + coste * qty) / (entry.qty + qty) : coste;
     }
+    if (carpeta && !entry.card.carpeta) entry.card.carpeta = carpeta;   // una fila vive en una sola carpeta
     entry.qty += qty;
   } else {
     entry = { key, card: cardToSave, qty };
@@ -601,9 +640,24 @@ function renderCollection() {
         ? matchCardLang(e.card.lang, collectionFilter.lang)
         : (e.card.lang || "en").toLowerCase() === collectionFilter.lang.toLowerCase();
     })
+    .filter(e => {
+      if (collectionFilter.folder === "all") return true;
+      const n = normalizarCarpeta(e.card.carpeta);
+      return collectionFilter.folder === "_none" ? !n : n === collectionFilter.folder;
+    })
     .filter(e => !text || e.card.nombre.toLowerCase().includes(text));
 
-  // Ordenación
+  // Carpetas: chips para saltar entre binders
+  const carpetas = carpetasDeLaColeccion();
+  const sinCarpeta = collection.filter(e => !normalizarCarpeta(e.card.carpeta)).reduce((s, e) => s + e.qty, 0);
+  const chip = (valor, label, n) => `<button type="button" class="folder-chip ${collectionFilter.folder === valor ? "active" : ""}" aria-pressed="${collectionFilter.folder === valor}"
+      onclick="setFolderFilter('${encKey(valor)}')">${esc(label)}${n != null ? ` <span>${n}</span>` : ""}</button>`;
+  const totalCopias = collection.reduce((s, e) => s + e.qty, 0);
+  const carpetaActual = carpetas.find(f => f.nombre === collectionFilter.folder);
+  const carpetasHtml = carpetas.length ? `<div class="folder-chips" role="group" aria-label="Carpetas">
+      ${chip("all", "Todas", totalCopias)}${carpetas.map(f => chip(f.nombre, f.nombre, f.copias)).join("")}${sinCarpeta && sinCarpeta !== totalCopias ? chip("_none", "Sin carpeta", sinCarpeta) : ""}
+    </div>
+    ${carpetaActual ? `<p class="folder-summary">«${esc(carpetaActual.nombre)}»: ${carpetaActual.copias} carta${carpetaActual.copias === 1 ? "" : "s"} · ${esc(formatMoney(carpetaActual.valor, "eur"))}${carpetaActual.sinPrecio ? ` · ${carpetaActual.sinPrecio} sin precio` : ""}</p>` : ""}` : "";
   if (collectionFilter.sort === "value-desc") {
     list.sort((a, b) => ((getCardActivePrice(b.card) || 0) * b.qty) - ((getCardActivePrice(a.card) || 0) * a.qty));
   } else if (collectionFilter.sort === "value-asc") {
@@ -657,6 +711,7 @@ function renderCollection() {
     </div>
 
 
+    ${carpetasHtml}
     <div class="col-find">
     <div class="search-bar" >
       <input type="search" class="search-input" id="collection-search" placeholder="Filtrar colección por nombre..." value="${esc(collectionFilter.text)}"

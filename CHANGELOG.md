@@ -4,6 +4,20 @@ Todos los cambios notables de este proyecto se documentan en este archivo según
 
 ---
 
+## [3.23.0] - 2026-11-30
+
+### Carpetas (binders)
+- Organiza la colección en **carpetas** con el nombre que quieras («Binder 1», «Cambios», «Hoja 3»…). Cada fila de la colección vive en una sola carpeta. Una carpeta existe mientras tenga cartas: se crea al asignarla y desaparece sola al vaciarse.
+- En **Colección → Cartas**: chips «Todas · cada carpeta · Sin carpeta» con el número de cartas, y al elegir una carpeta, su resumen (cartas y valor en €).
+- **Asignar**: desde la ficha de la carta (bloque plegable «Carpeta, precio de compra y alertas», con sugerencias de las carpetas que ya existen) o **al escanear**: la bandeja del escáner tiene un campo «Carpeta» que se aplica a todas las cartas al añadirlas (escanear una hoja de binder entera directamente a su carpeta).
+- El CSV exporta e importa la columna `carpeta`.
+- La carpeta se guarda junto a la carta, así que si activas «Colección pública» el nombre de las carpetas también se ve. No requiere cambios en la base de datos.
+
+### Descartado a propósito
+- **Cartas gradadas y producto sellado**: ni TCGdex ni Scryfall dan precios de cartas gradadas ni de sellado; un valor inventado sería peor que no tenerlo.
+
+---
+
 ## [3.22.0] - 2026-11-28
 
 ### Completar colecciones por set

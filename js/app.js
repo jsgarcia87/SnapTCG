@@ -631,6 +631,41 @@ function pintarCosteModal(carta) {
   const btn = document.getElementById("btn-save-cost");
   if (btn) btn.style.display = entrada ? "" : "none";
   pintarGananciaModal(carta, entrada);
+  pintarCarpetaModal(carta, entrada);
+}
+
+/** Opciones del campo «Carpeta» (ficha y bandeja del escáner): las carpetas que ya existen. */
+function actualizarOpcionesCarpeta() {
+  const dl = document.getElementById("folder-options");
+  if (dl && typeof carpetasDeLaColeccion === "function") dl.innerHTML = carpetasDeLaColeccion().map(f => `<option value="${esc(f.nombre)}"></option>`).join("");
+}
+
+function pintarCarpetaModal(carta, entrada = entradaActual(carta)) {
+  actualizarOpcionesCarpeta();
+  const input = document.getElementById("folder-input");
+  const editable = typeof canEditCollection === "function" && canEditCollection();
+  const box = document.getElementById("detail-folder");
+  if (box) box.style.display = editable ? "" : "none";
+  if (input && document.activeElement !== input) input.value = (entrada ? entrada.card.carpeta : carta.carpeta) || "";
+  const btn = document.getElementById("btn-save-folder");
+  if (btn) btn.style.display = entrada ? "" : "none";
+}
+
+function onFolderInput(v) {
+  const carta = window._currentCard;
+  if (!carta) return;
+  const n = normalizarCarpeta(v);
+  if (n) carta.carpeta = n; else delete carta.carpeta;
+}
+
+async function guardarCarpetaActual() {
+  const carta = window._currentCard, entrada = entradaActual(carta);
+  if (!carta || !entrada) return;
+  const nombre = document.getElementById("folder-input").value;
+  if (await collectionSetFolder(entrada.key, nombre)) {
+    actualizarOpcionesCarpeta();
+    showDeckToast(normalizarCarpeta(nombre) ? `Movida a «${normalizarCarpeta(nombre)}»` : "Sacada de su carpeta", "success");
+  }
 }
 
 function pintarGananciaModal(carta, entrada = entradaActual(carta)) {
