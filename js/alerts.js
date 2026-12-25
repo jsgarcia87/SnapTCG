@@ -105,7 +105,7 @@ function pintarSeguimientoModal(card) {
 function abrirSeguida(encodedId) {
   const id = decodeURIComponent(encodedId);
   const w = watchlist.find(x => x.id === id);
-  if (w) abrirDetalle(w.card, false);
+  if (w) abrirDetalle({ ...w.card }, false);   // copia: consultar la ficha no cambia la carta seguida
 }
 
 /* ───────────── Evaluación de alertas ───────────── */

@@ -301,7 +301,12 @@ function applyPokemonPricing(card, pricing) {
 /** Objeto `c` de Scryfall → campos de precio de CardResult. */
 function applyScryfallPricing(card, c, bulkUpdatedAt) {
   const p = c.prices || {};
-  const eur = parseFloat(p.eur), usd = parseFloat(p.usd);
+  const num = (...vs) => vs.map(parseFloat).find(v => v > 0) ?? null;
+  const finishes = c.finishes || ["nonfoil"];
+  const hayNormal = finishes.includes("nonfoil");
+  const eurFoil = num(p.eur_foil, p.eur_etched), usdFoil = num(p.usd_foil, p.usd_etched);
+  // Las cartas que solo existen en foil o etched no traen precio normal: su precio base es el del foil
+  const eur = hayNormal ? num(p.eur) : eurFoil, usd = hayNormal ? num(p.usd) : usdFoil;
   card.consultado = new Date().toISOString();
   card.actualizado = bulkUpdatedAt || null;
   card.tendencia = null;
@@ -310,16 +315,19 @@ function applyScryfallPricing(card, c, bulkUpdatedAt) {
 
   if (eur > 0) {
     card.precio = eur; card.moneda = "eur"; card.fuente = "Cardmarket (vía Scryfall)";
-    card.precioFoil = parseFloat(p.eur_foil) > 0 ? parseFloat(p.eur_foil) : null;
+    card.precioFoil = eurFoil;
   } else if (usd > 0) {
     card.precio = usd; card.moneda = "usd"; card.fuente = "TCGplayer (vía Scryfall)";
-    card.precioFoil = parseFloat(p.usd_foil) > 0 ? parseFloat(p.usd_foil) : null;
+    card.precioFoil = usdFoil;
   } else {
-    card.precio = null; card.precioFoil = null; card.moneda = "eur"; card.fuente = null;
+    // Sin precio normal; puede que el foil sí lo tenga
+    card.precio = null; card.precioFoil = eurFoil ?? usdFoil;
+    card.moneda = eurFoil == null && usdFoil != null ? "usd" : "eur";
+    card.fuente = eurFoil != null ? "Cardmarket (vía Scryfall)" : usdFoil != null ? "TCGplayer (vía Scryfall)" : null;
   }
 
   card.variantPrices = {
-    normal: card.precio,
+    normal: hayNormal ? card.precio : null,
     holo: card.precioFoil
   };
 
@@ -327,12 +335,12 @@ function applyScryfallPricing(card, c, bulkUpdatedAt) {
   card.marketMid = card.precio;
   card.marketHigh = null;
 
-  const finishes = c.finishes || ["nonfoil"];
   card.variants = {
-    normal: finishes.includes("nonfoil"),
+    normal: hayNormal,
     holo: finishes.includes("foil") || finishes.includes("etched")
   };
-  card.selectedVariant = finishes.includes("nonfoil") ? "normal" : "holo";
+  // Al refrescar una carta guardada se respeta el acabado que eligió el usuario
+  if (!card.selectedVariant) card.selectedVariant = hayNormal ? "normal" : "holo";
 
   card.preciosCargados = true;
   return card;
@@ -345,6 +353,8 @@ function getCardActivePrice(card, variantKey) {
   if (card.variantPrices && card.variantPrices[v] != null && card.variantPrices[v] > 0) {
     return card.variantPrices[v];
   }
+  // En Magic cada acabado tiene su precio: si falta el de uno que existe, no se hace pasar por él el del otro
+  if (card.tipo === "magic" && card.variantPrices && card.variants?.[v]) return null;
   if (v === "holo" && card.precioFoil > 0) return card.precioFoil;
   if (v === "normal" && card.precio > 0) return card.precio;
   return card.precio != null ? card.precio : card.precioFoil;

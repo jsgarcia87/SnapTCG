@@ -4,6 +4,23 @@ Todos los cambios notables de este proyecto se documentan en este archivo según
 
 ---
 
+## [3.17.0] - 2026-12-25
+
+### Corregido
+- **Búsqueda de Pokémon**: en idiomas distintos del inglés, y cuando el nombre no existía en inglés, se mostraban cartas del catálogo sin relación con lo buscado (el SDK de TCGdex ignoraba el filtro). Las listas y fichas de búsqueda van ahora por REST y se comprueba que el nombre coincida. Chino simplificado y tradicional ya no mezclan idiomas.
+- **Foils de Magic**: «Actualizar precios» convertía las cartas foil en normales. Las cartas que solo existen en foil o etched ya tienen precio. Si falta el precio de un acabado se muestra «Sin precio», en vez del precio del otro.
+- **Colección**: consultar una carta guardada y probar otro acabado, estado o idioma ya no la modifica. Las filas dañadas por estos dos fallos se reparan al cargar cuando conservan su clave original.
+- **Mazos**: borrar un mazo mientras se edita otro ya no hace que se guarde encima de uno distinto; guardar varias veces un mazo nuevo ya no lo duplica; la app ya no lanza un error al arrancar con mazos guardados.
+- **Mazos en la nube**: un dispositivo con datos antiguos ya no sobrescribe los nuevos. Si el mismo mazo cambia en dos sitios se conservan las dos versiones, y los mazos borrados no reaparecen.
+
+### Base de datos
+- `supabase/schema.sql` recoge lo que ya había en producción: tabla `profiles`, colecciones privadas por defecto y `delete_my_account()`. La versión anterior del fichero volvía a hacer públicas todas las colecciones al ejecutarla.
+
+### Pruebas
+- Primeras pruebas automáticas (`tests/`, sin dependencias) y workflow `tests.yml` que las ejecuta en cada push.
+
+---
+
 ## [3.16.0] - 2026-11-27
 
 ### Selectores de juego

@@ -21,7 +21,8 @@ const BASIC_ENERGIES = ["Grass","Fire","Water","Lightning","Psychic","Fighting",
 
 let currentDeck = [];
 let allDecks = [];
-let editingDeckIdx = -1;
+let editingDeckId = null;     // id (no posición) del mazo abierto: borrar otro mazo no lo desplaza
+let editingDeckBase = null;   // versión de la nube sobre la que se está editando (ver syncDecks en cloud.js)
 let currentFormat = "standard";
 
 function saveDecks() {
@@ -32,6 +33,13 @@ function loadDecks() {
     const raw = localStorage.getItem("snaptcg_decks");
     allDecks = raw ? JSON.parse(raw) : [];
   } catch { allDecks = []; }
+}
+
+/** Id único para un mazo nuevo. */
+function newDeckId() {
+  let id = Date.now();
+  while (allDecks.some(d => String(d.id) === String(id))) id++;
+  return id;
 }
 
 function isUnlimited(card, juego) {
@@ -81,7 +89,7 @@ function addCardToDeck(card, juego) {
 
   const idx = currentDeck.findIndex(e => e.card.id === card.id);
   if (idx > -1) { currentDeck[idx].qty++; }
-  else { currentDeck.push({ card, qty: 1 }); }
+  else { currentDeck.push({ card: { ...card }, qty: 1 }); }   // copia: la ficha abierta puede seguir cambiando
 
   renderDeckList();
   renderDeckStats();
@@ -203,16 +211,20 @@ function saveDeck() {
   const nombre = document.getElementById("deck-name-input").value.trim() || "Nuevo Mazo";
   if (currentDeck.length === 0) return;
 
+  const idx = allDecks.findIndex(d => d.id === editingDeckId);
   const deck = {
-    id: editingDeckIdx > -1 ? allDecks[editingDeckIdx].id : Date.now(),
+    id: idx > -1 ? editingDeckId : newDeckId(),
     nombre, juego: juegoActual, formato: currentFormat, cards: currentDeck.map(e => ({ ...e })),
     total: totalCards(),
     value: sumValue(currentDeck).eur.toFixed(2),
-    date: new Date().toLocaleDateString()
+    date: new Date().toLocaleDateString(),
+    updatedAt: Date.now(),
+    syncedAt: idx > -1 ? editingDeckBase : null
   };
 
-  if (editingDeckIdx > -1) { allDecks[editingDeckIdx] = deck; }
-  else { allDecks.push(deck); }
+  if (idx > -1) { allDecks[idx] = deck; }
+  else { allDecks.push(deck); editingDeckBase = null; }
+  editingDeckId = deck.id;   // el siguiente «Guardar» actualiza este mazo en vez de duplicarlo
 
   saveDecks();
   if (typeof cloudSyncDecks === "function") cloudSyncDecks();
@@ -253,7 +265,8 @@ function renderDeckLibrary() {
 function loadDeck(idx) {
   const deck = allDecks[idx];
   currentDeck = deck.cards.map(e => ({ ...e }));   // copia: editar no debe tocar el mazo guardado
-  editingDeckIdx = idx;
+  editingDeckId = deck.id;
+  editingDeckBase = deck.syncedAt ?? null;
   currentFormat = deck.formato || "standard";
   
   document.getElementById("deck-name-input").value = deck.nombre;
@@ -269,15 +282,17 @@ function loadDeck(idx) {
 function deleteDeck(idx) {
   if (confirm("¿Borrar este mazo?")) {
     const removed = allDecks.splice(idx, 1)[0];
+    if (removed.id === editingDeckId) { editingDeckId = null; editingDeckBase = null; }   // lo que haya en el editor pasa a ser un mazo nuevo
     saveDecks();
-    if (typeof cloudDeleteDeck === "function") cloudDeleteDeck(removed.id);
+    if (typeof cloudDeleteDeck === "function") cloudDeleteDeck(removed);
     renderDeckLibrary();
   }
 }
 
 function newDeck() {
   currentDeck = [];
-  editingDeckIdx = -1;
+  editingDeckId = null;
+  editingDeckBase = null;
   document.getElementById("deck-name-input").value = "";
   renderDeckList();
   renderDeckStats();
@@ -363,5 +378,4 @@ function copyExport() {
   showDeckToast("¡Copiado!", "success");
 }
 
-loadDecks();
-renderDeckLibrary();
+loadDecks();   // la biblioteca se pinta al abrirla: aquí aún no se ha cargado stats.js (esc)

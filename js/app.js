@@ -483,7 +483,11 @@ async function cargarHistorialModal(carta, days = 90) {
   // Magic no trae tendencia de la API: se calcula con el histórico propio
   if (carta.tipo === "magic") {
     const t = trendFromHistory(pts);
-    if (t && (t.d7 != null || t.d30 != null)) { carta.tendencia = t; pintarPrecioModal(carta); }
+    if (t && (t.d7 != null || t.d30 != null)) {
+      carta.tendencia = t;
+      collection.forEach(e => { if (e.card.id === carta.id) e.card.tendencia = t; });   // para «lo que más se mueve» y las alertas
+      pintarPrecioModal(carta);
+    }
   }
   pintarGraficoModal(carta, days);
 }

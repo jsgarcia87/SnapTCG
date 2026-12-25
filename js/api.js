@@ -201,49 +201,42 @@ function normalizarNombrePokemon(nombre) {
     .trim();
 }
 
+/** Texto en minúsculas y sin acentos, para comparar nombres. */
+const sinAcentos = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
 /**
- * Busca cartas Pokémon por número local de coleccionista (localId) en TCGdex.
- * Híbrido: intenta primero con el SDK oficial (@tcgdex/sdk@2) y recurre a REST con reintentos si no está disponible.
+ * Lista breve de TCGdex filtrada por un campo (`name` o `localId`).
+ * Va por REST y no por el SDK: `card.list()` solo acepta un objeto Query y, con un objeto normal, ignora el filtro
+ * y devuelve el catálogo entero. El resultado se vuelve a comprobar aquí para no mostrar nunca cartas ajenas.
  */
-async function pokemonTCGdexLocalId(localId, lang = "en") {
-  const targetLang = (lang === "all" || !lang) ? "en" : lang;
-  const sdkLang = normalizeTCGdexSDKLang(targetLang);
-  let brief = null;
-
-  // Intento 1: SDK oficial
-  if (typeof window !== "undefined" && window.tcgdexClient && typeof window.tcgdexClient.card?.list === "function") {
-    try {
-      if (typeof window.tcgdexClient.setLang === "function") {
-        window.tcgdexClient.setLang(sdkLang);
-      }
-      brief = await window.tcgdexClient.card.list({ localId: String(localId) });
-    } catch {
-      brief = null;
-    }
+async function tcgdexListar(campo, valor, lang) {
+  const brief = await fetchJSON(`${TCGDEX}/${lang}/cards?${campo}=${encodeURIComponent(valor)}`, { okStatuses: [404] });
+  if (!Array.isArray(brief)) return [];
+  if (campo === "localId") {
+    const n = (v) => String(v ?? "").replace(/^0+(?=.)/, "").toLowerCase();
+    return brief.filter(b => n(b.localId) === n(valor));
   }
+  return brief.filter(b => sinAcentos(b.name).includes(sinAcentos(valor)));
+}
 
-  // Intento 2: Fallback REST directo
-  if (!Array.isArray(brief) || brief.length === 0) {
-    brief = await fetchJSON(`${TCGDEX}/${targetLang}/cards?localId=${encodeURIComponent(localId)}`, { okStatuses: [404] });
-  }
-
-  if (!Array.isArray(brief) || brief.length === 0) return [];
+/** Fichas completas (con precio) de una lista breve. El idioma va en cada URL: varias búsquedas a la vez no se mezclan. */
+async function tcgdexFichas(brief, lang) {
   const cards = [];
-  await runPool(brief.slice(0, 30), 6, async (b) => {
+  await runPool(brief, 6, async (b) => {
     try {
-      let d = null;
-      if (typeof window !== "undefined" && window.tcgdexClient && typeof window.tcgdexClient.card?.get === "function") {
-        try { d = await window.tcgdexClient.card.get(b.id); } catch {}
-      }
-      if (!d) {
-        d = await fetchJSON(`${TCGDEX}/${targetLang}/cards/${encodeURIComponent(b.id)}`, { retries: 1 });
-      }
-      const card = tcgdexToCard(d, targetLang);
+      const d = await fetchJSON(`${TCGDEX}/${lang}/cards/${encodeURIComponent(b.id)}`, { retries: 1 });
+      const card = tcgdexToCard(d, lang);
       applyPokemonPricing(card, d.pricing);
       cards.push(card);
     } catch { /* se omite la carta que falle */ }
   });
   return cards;
+}
+
+/** Busca cartas Pokémon por número local de coleccionista (localId) en TCGdex. */
+async function pokemonTCGdexLocalId(localId, lang = "en") {
+  const l = normalizeTCGdexSDKLang(lang);
+  return tcgdexFichas((await tcgdexListar("localId", localId, l)).slice(0, 30), l);
 }
 
 /** Inglés: lista completa en una sola llamada GraphQL (precios después, por ficha). */
@@ -260,46 +253,10 @@ async function pokemonTCGdexEn(nombre) {
 
 /**
  * Otros idiomas (p. ej. español, japonés o chino): lista breve + fichas completas (incluyen precio).
- * Híbrido: intenta listar y obtener con el SDK oficial de TCGdex y recurre a REST como fallback.
  */
 async function pokemonTCGdexLang(nombre, lang = "es") {
-  const sdkLang = normalizeTCGdexSDKLang(lang);
-  let brief = null;
-
-  // Intento 1: SDK oficial
-  if (typeof window !== "undefined" && window.tcgdexClient && typeof window.tcgdexClient.card?.list === "function") {
-    try {
-      if (typeof window.tcgdexClient.setLang === "function") {
-        window.tcgdexClient.setLang(sdkLang);
-      }
-      brief = await window.tcgdexClient.card.list({ name: nombre });
-    } catch {
-      brief = null;
-    }
-  }
-
-  // Intento 2: Fallback REST directo
-  if (!Array.isArray(brief) || brief.length === 0) {
-    brief = await fetchJSON(`${TCGDEX}/${lang}/cards?name=${encodeURIComponent(nombre)}`, { okStatuses: [404] });
-  }
-
-  if (!Array.isArray(brief)) return [];
-  const cards = [];
-  await runPool(brief.slice(0, 24), 6, async (b) => {
-    try {
-      let d = null;
-      if (typeof window !== "undefined" && window.tcgdexClient && typeof window.tcgdexClient.card?.get === "function") {
-        try { d = await window.tcgdexClient.card.get(b.id); } catch {}
-      }
-      if (!d) {
-        d = await fetchJSON(`${TCGDEX}/${lang}/cards/${encodeURIComponent(b.id)}`, { retries: 1 });
-      }
-      const card = tcgdexToCard(d, lang);
-      applyPokemonPricing(card, d.pricing);
-      cards.push(card);
-    } catch { /* se omite la carta que falle */ }
-  });
-  return cards;
+  const l = normalizeTCGdexSDKLang(lang);
+  return tcgdexFichas((await tcgdexListar("name", nombre, l)).slice(0, 24), l);
 }
 
 /* ───────────── Métodos de conveniencia del SDK oficial TCGdex ───────────── */

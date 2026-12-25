@@ -7,7 +7,7 @@ Este documento sirve como manual de referencia técnico, arquitectónico y opera
 ## 1. Visión General del Proyecto
 
 - **Nombre del Producto:** Kard Lume (repositorio SnapTCG)
-- **Versión Actual:** 3.16.0
+- **Versión Actual:** 3.17.0
 - **Autor / Estudio:** Sangar Studio
 - **Propósito:** Herramienta web móvil y de escritorio (multi-dispositivo) de alto rendimiento para jugadores y coleccionistas de Trading Card Games (TCG). Permite escanear cartas físicas mediante la cámara con OCR continuo multilingüe (Chino Simplificado y Tradicional, Japonés, Coreano, Español, Inglés), consultar precios en tiempo real desde APIs públicas, gestionar colecciones con estética inspirada en el diseño oficial de Figma (Kard Lume Pro) y Collectr, y construir mazos competitivos con validación estricta de reglas de formato (Pokémon Standard, Magic Standard y Commander).
 - **Filosofía Técnica:** **Vanilla Web Stack puro (Zero-Build)**. Sin compiladores, sin bundlers pesados, sin TypeScript o frameworks SPA como React/Vue. Todo se ejecuta directamente en el navegador con HTML5 semántico, CSS3 moderno con variables y JavaScript modular (ES6+).
@@ -172,8 +172,9 @@ SnapTCG/
    - **Filtros de Colección**: filtros rápidos por juego (Todos, Pokémon, Magic), acabado (Todos, Holofoil, Normal, Reverse), idioma y ordenación (Mayor valor, Menor valor, Nombre, Cantidad).
    - **Tarjetas de Colección Coleccionables**: marco con relación de aspecto 63/88, controles táctiles de cantidad (`+`/`-`), badge de condición (`NM`, `LP`, etc.) y acabado holo.
    - Modelo: el dueño inicia sesión (`signInWithOtp`, `shouldCreateUser: false`) y edita; los visitantes ven la colección de `PUBLIC_OWNER_ID` en solo lectura (`canEditCollection()`).
-   - Colección: `collectionAdd(card, variant, condition)`, `collectionRemove`, `addCurrentCardToCollection`, `renderCollection`. Tabla `collection` (pública en lectura, escritura solo del dueño; el objeto `card` persiste `selectedVariant` y `condition`).
-   - Mazos: `cloudSyncDecks`, `cloudDeleteDeck`, `pullDecksFromCloud` (copia de seguridad privada, tabla `decks`). `deckbuilder.js` los llama tras guardar/borrar.
+   - Colección: `collectionAdd(card, variant, condition)`, `collectionRemove`, `addCurrentCardToCollection`, `renderCollection`. Tabla `collection` (solo la lee su dueño salvo que `profiles.public_collection` sea `true`; escritura solo del dueño; el objeto `card` persiste `selectedVariant` y `condition`).
+   - Mazos: `cloudSyncDecks` y `cloudDeleteDeck` (tabla privada `decks`); `deckbuilder.js` los llama tras guardar/borrar. Se lee la nube antes de escribir y solo se sube lo que cambió aquí (`updatedAt !== syncedAt`). `mergeDecks` es pura y conserva las dos versiones si hay conflicto. No subir nunca `allDecks` entero.
+   - `abrirCartaGuardada` abre una **copia** de la carta: la ficha cambia variante, estado e idioma del objeto que recibe.
    - `renderCollection` escapa todo con `esc()` (datos de APIs externas). `#coleccion` en la URL abre directamente la pestaña.
    - La *anon key* es pública; la seguridad la dan las políticas RLS de `supabase/schema.sql`. Nunca incluir la `service_role key`.
 
@@ -422,7 +423,8 @@ Orden de prioridad sugerido: 1) Tendencias de precio (`avg7`/`avg30` de Cardmark
 - **Escritorio en móvil**: si Chrome tiene «Sitio para ordenador», el ancho de página es ~980 px y se muestra el diseño de escritorio; `avisarModoEscritorio()` (app.js) lo detecta (táctil + pantalla ≤ 500 px + ancho ≥ 900 px) y muestra un aviso para desactivarlo.
 - **Escapado**: todo texto de APIs/usuario que va a `innerHTML` debe pasar por `esc()` (definida en stats.js); ya se aplica en búsqueda, colección, editor y biblioteca de mazos.
 - **Dos hojas de estilo**: `design.css` sobrescribe partes de `style.css` (p. ej. `.bottom-nav` quedó sin uso, `.search-container` y varios estilos del modal antiguo). Pendiente consolidarlas en una sola.
-- **Sin tests automatizados**: la validación es manual en navegador.
+- **Pruebas automáticas parciales**: `node --test tests/*.test.mjs` (sin dependencias) cubre búsqueda Pokémon, precios de Magic, colección y mazos. El escáner y la interfaz se validan a mano en navegador.
+- **SDK de TCGdex**: `card.list()` solo filtra con un objeto `Query`; con un objeto normal devuelve el catálogo entero. Las búsquedas van por REST (`tcgdexListar`, `tcgdexFichas`). Tampoco usar `setLang()` seguido de peticiones en paralelo: el idioma es global.
 - **`.DS_Store` commiteado**: ya está en `.gitignore`, pero el archivo sigue en el repositorio; elimínalo con `git rm --cached .DS_Store`.
 - **Nube sin probar contra Supabase real**: la lógica se probó con un cliente simulado; falta una prueba de extremo a extremo con un proyecto real.
 - **Sin caché-busting**: los scripts no llevan versión en la URL; tras desplegar, el navegador puede servir un JS antiguo hasta recargar.
