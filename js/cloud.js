@@ -18,6 +18,15 @@ let collectionFilter = { game: "all", finish: "all", lang: "all", sort: "value-d
 
 /** Clave de una fila de colección: la misma carta en otra variante, estado o idioma es otra fila. */
 const entryKey = (c) => [c.id, c.selectedVariant || "normal", c.condition || "NM", (c.lang || "en").toLowerCase()].join("~");
+/**
+ * Devuelve a la carta el acabado, estado e idioma de la clave con la que se guardó.
+ * Repara filas que versiones anteriores a la 3.17 cambiaron al consultarlas o al actualizar precios.
+ */
+function repararDesdeClave(card, key) {
+  const partes = String(key || "").split("~");
+  if (partes.length === 4 && partes[0] === card.id) [, card.selectedVariant, card.condition, card.lang] = partes;
+  return card;
+}
 /** Codifica una clave para usarla dentro de un atributo onclick sin poder romper la cadena JS. */
 const encKey = (k) => encodeURIComponent(k).replace(/'/g, "%27");
 
@@ -64,7 +73,7 @@ async function initCloud() {
 }
 
 async function onAuthChanged() {
-  if (sbSession && cloudReady()) await pullDecksFromCloud();
+  if (sbSession && cloudReady()) await cloudSyncDecks();
   await loadCollection();
   if (typeof loadWatchlist === "function") await loadWatchlist();
   renderCollection();
@@ -84,7 +93,10 @@ function setSyncStatus() {
 
 function loadLocalCollection() {
   try {
-    return (JSON.parse(localStorage.getItem(COLLECTION_KEY)) || []).map(e => ({ ...e, key: entryKey(e.card) }));
+    return (JSON.parse(localStorage.getItem(COLLECTION_KEY)) || []).map(e => {
+      const card = repararDesdeClave(e.card, e.key);
+      return { ...e, card, key: entryKey(card) };
+    });
   } catch { return []; }
 }
 
@@ -94,7 +106,7 @@ async function loadCollection() {
   if (!owner) { collection = []; return; }
   const { data, error } = await sbClient.from("collection").select("card_id,card,qty").eq("owner", owner);
   if (error) { console.error(error); showDeckToast("Error al cargar la colección", "warn"); collection = []; return; }
-  collection = data.map(r => ({ key: r.card_id, card: r.card, qty: r.qty }));
+  collection = data.map(r => ({ key: r.card_id, card: repararDesdeClave(r.card, r.card_id), qty: r.qty }));
   await migrateLegacyKeys();
   await loadCosts();
 }
@@ -285,7 +297,14 @@ async function loadValueHistory(days = 365) {
 function abrirCartaGuardada(encodedKey) {
   const key = decodeURIComponent(encodedKey);
   const e = collection.find(x => x.key === key);
-  if (e) abrirDetalle(e.card, false);
+  if (!e) return;
+  // La ficha trabaja sobre una copia: probar otro acabado, idioma o estado no debe cambiar la carta guardada
+  abrirDetalle({ ...e.card }, false);
+  if (e.card.preciosCargados === false && e.card.tipo === "pokemon") {   // se guardó antes de que llegara su precio
+    hidratarPrecioPokemon(e.card)
+      .then(() => { renderCollection(); if (canEditCollection()) return persistCollectionEntry(e, false); })
+      .catch(err => console.warn(err));
+  }
 }
 
 let valueRange = 90;
@@ -338,41 +357,110 @@ async function renderValueChart() {
 
 /* ───────────── Mazos: copia de seguridad en la nube ───────────── */
 
+/*
+ * Cada mazo local lleva `updatedAt` (cuándo se guardó aquí) y `syncedAt` (versión de la nube de la que parte), en ms.
+ * Si coinciden, no hay cambios pendientes. Al sincronizar se lee primero la nube y solo se sube lo cambiado aquí;
+ * si el mismo mazo cambió en los dos sitios, se conservan las dos versiones.
+ */
+
+const DECK_DELETES_KEY = "snaptcg_deck_deletes";   // mazos borrados aquí y aún no en la nube
+const deckDirty = (d) => d.syncedAt == null || d.updatedAt !== d.syncedAt;
+
 function deckToRow(deck) {
   return {
     owner: sbSession.user.id, deck_id: String(deck.id), nombre: deck.nombre, juego: deck.juego,
     formato: deck.formato || "standard", cards: deck.cards, total: deck.total || 0,
-    value: parseFloat(deck.value) || 0, updated_at: new Date().toISOString()
+    value: parseFloat(deck.value) || 0, updated_at: new Date(deck.updatedAt).toISOString()
   };
 }
 
-async function cloudSyncDecks() {
-  if (!cloudReady() || !sbSession || allDecks.length === 0) return;
-  const { error } = await sbClient.from("decks").upsert(allDecks.map(deckToRow), { onConflict: "owner,deck_id" });
-  if (error) { console.error(error); showDeckToast("Error al sincronizar mazos", "warn"); }
+function rowToDeck(r) {
+  const t = Date.parse(r.updated_at);
+  return {
+    id: isNaN(Number(r.deck_id)) ? r.deck_id : Number(r.deck_id), nombre: r.nombre, juego: r.juego,
+    formato: r.formato, cards: r.cards, total: r.total, value: String(r.value),
+    date: new Date(t).toLocaleDateString(), updatedAt: t, syncedAt: t
+  };
 }
 
-async function cloudDeleteDeck(id) {
+/** Mismo nombre, formato y cartas (sin mirar precios ni fechas). */
+function sameDeck(a, b) {
+  const firma = (d) => JSON.stringify([d.nombre, d.juego, d.formato || "standard", (d.cards || []).map(e => `${e.card.id}x${e.qty}`).sort()]);
+  return firma(a) === firma(b);
+}
+
+/**
+ * Combina los mazos locales con los de la nube sin perder ninguna versión. Función pura.
+ * @returns {{decks:object[], conflicts:number}} los que sigan pendientes (deckDirty) hay que subirlos
+ */
+function mergeDecks(local, remote, deletedIds = [], newId = (i) => Date.now() + i) {
+  const byId = new Map(remote.map(d => [String(d.id), d]));
+  const deleted = new Set(deletedIds.map(String));
+  const decks = [], extra = [];
+  local.forEach(l => {
+    const r = byId.get(String(l.id));
+    byId.delete(String(l.id));
+    if (!r) {
+      // Ya estaba en la nube y no se ha tocado aquí: se borró en otro dispositivo
+      if (deckDirty(l)) decks.push({ ...l, updatedAt: l.updatedAt ?? Date.now(), syncedAt: null });
+    } else if (!deckDirty(l) || sameDeck(l, r)) {
+      decks.push(r);
+    } else {
+      decks.push({ ...l, updatedAt: l.updatedAt ?? Date.now(), syncedAt: r.syncedAt });
+      // La nube cambió desde la versión de la que partía este mazo: se guarda también la otra
+      if (l.syncedAt !== r.syncedAt) extra.push({ ...r, id: newId(extra.length), nombre: `${r.nombre} (otra versión)`, syncedAt: null });
+    }
+  });
+  byId.forEach((r, id) => { if (!deleted.has(id)) decks.push(r); });
+  return { decks: [...decks, ...extra], conflicts: extra.length };
+}
+
+let deckSyncQueue = Promise.resolve();
+/** Sincroniza los mazos; las llamadas se encolan para que dos guardados seguidos no se pisen. */
+function cloudSyncDecks() {
+  deckSyncQueue = deckSyncQueue.then(syncDecks).catch(e => { console.error(e); showDeckToast("Error al sincronizar mazos", "warn"); });
+  return deckSyncQueue;
+}
+
+async function syncDecks() {
   if (!cloudReady() || !sbSession) return;
-  const { error } = await sbClient.from("decks").delete().eq("owner", sbSession.user.id).eq("deck_id", String(id));
-  if (error) console.error(error);
-}
+  const owner = sbSession.user.id;
+  const table = () => sbClient.from("decks");
 
-async function pullDecksFromCloud() {
-  const { data, error } = await sbClient.from("decks").select("*").eq("owner", sbSession.user.id);
-  if (error) { console.error(error); return; }
-  const known = new Set(allDecks.map(d => String(d.id)));
-  data.forEach(r => {
-    if (known.has(r.deck_id)) return;
-    allDecks.push({
-      id: isNaN(Number(r.deck_id)) ? r.deck_id : Number(r.deck_id), nombre: r.nombre, juego: r.juego,
-      formato: r.formato, cards: r.cards, total: r.total, value: String(r.value),
-      date: new Date(r.updated_at).toLocaleDateString()
-    });
+  for (const id of readJSON(DECK_DELETES_KEY, [])) {
+    const { error } = await table().delete().eq("owner", owner).eq("deck_id", String(id));
+    if (error) throw error;
+    localStorage.setItem(DECK_DELETES_KEY, JSON.stringify(readJSON(DECK_DELETES_KEY, []).filter(x => x !== id)));
+  }
+
+  const { data, error } = await table().select("*").eq("owner", owner);
+  if (error) throw error;
+  const { decks, conflicts } = mergeDecks(allDecks, data.map(rowToDeck), readJSON(DECK_DELETES_KEY, []), (i) => newDeckId() + i);
+  // Si el mazo abierto en el editor es el mismo que hay en la nube, se edita ya sobre esa versión
+  const antes = allDecks.find(d => d.id === editingDeckId), ahora = decks.find(d => d.id === editingDeckId);
+  if (antes && ahora && sameDeck(antes, ahora)) editingDeckBase = ahora.syncedAt;
+  allDecks = decks;
+  saveDecks();
+  if (typeof renderDeckLibrary === "function") renderDeckLibrary();
+  if (conflicts) showDeckToast("Un mazo cambió en otro dispositivo: se guardan las dos versiones", "warn");
+
+  const pending = allDecks.filter(deckDirty);
+  if (!pending.length) return;
+  const up = await table().upsert(pending.map(deckToRow), { onConflict: "owner,deck_id" });
+  if (up.error) throw up.error;
+  pending.forEach(p => {
+    const d = allDecks.find(x => x.id === p.id);   // puede haberse vuelto a guardar mientras se subía
+    if (d) d.syncedAt = p.updatedAt;
+    if (editingDeckId === p.id) editingDeckBase = p.updatedAt;
   });
   saveDecks();
-  await cloudSyncDecks();
-  if (typeof renderDeckLibrary === "function") renderDeckLibrary();
+}
+
+/** Apunta el borrado (por si ahora no hay sesión o red) y sincroniza. */
+function cloudDeleteDeck(deck) {
+  if (deck.syncedAt == null && !(cloudReady() && sbSession)) return;   // nunca llegó a la nube
+  try { localStorage.setItem(DECK_DELETES_KEY, JSON.stringify([...new Set([...readJSON(DECK_DELETES_KEY, []), String(deck.id)])])); } catch { /* sin espacio */ }
+  return cloudSyncDecks();
 }
 
 /* ───────────── Sesión ───────────── */

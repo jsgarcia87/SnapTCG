@@ -1,7 +1,50 @@
 -- SnapTCG / CardDex — esquema de Supabase (Postgres)
 -- Ejecutar en: Supabase Dashboard → SQL Editor → New query → Run
 
--- ───────── Colección (pública en lectura, solo el dueño escribe) ─────────
+-- Es idempotente: se puede volver a ejecutar sin perder datos ni cambiar quién ve cada colección.
+
+-- ───────── Perfiles: cada usuario decide si su colección es pública (por defecto, privada) ─────────
+create table if not exists public.profiles (
+  id                uuid        primary key references auth.users(id) on delete cascade,
+  public_collection boolean     not null default false,
+  created_at        timestamptz not null default now(),
+  updated_at        timestamptz not null default now()
+);
+
+alter table public.profiles enable row level security;
+
+drop policy if exists "profiles_owner_all" on public.profiles;
+create policy "profiles_owner_all" on public.profiles
+  for all to authenticated
+  using (id = (select auth.uid()))
+  with check (id = (select auth.uid()));
+
+drop policy if exists "profiles_public_read" on public.profiles;
+create policy "profiles_public_read" on public.profiles
+  for select using (public_collection);
+
+-- Va en un esquema que la API no expone. La usan las políticas de lectura de más abajo.
+create schema if not exists private;
+grant usage on schema private to anon, authenticated;
+
+create or replace function private.is_public_collection(uid uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path to ''
+as $$
+  select coalesce((select p.public_collection from public.profiles p where p.id = uid), false);
+$$;
+
+revoke execute on function private.is_public_collection(uuid) from public;
+grant execute on function private.is_public_collection(uuid) to anon, authenticated;
+
+-- Para publicar tu colección (la que muestra PUBLIC_OWNER_ID en js/config.js), ejecuta una vez con tu UUID:
+--   insert into public.profiles (id, public_collection) values ('TU-UUID', true)
+--   on conflict (id) do update set public_collection = true, updated_at = now();
+
+-- ───────── Colección (la ve su dueño y, si es pública, cualquiera; solo el dueño escribe) ─────────
 create table if not exists public.collection (
   owner      uuid        not null default auth.uid() references auth.users(id) on delete cascade,
   card_id    text        not null,
@@ -14,9 +57,10 @@ create table if not exists public.collection (
 
 alter table public.collection enable row level security;
 
-drop policy if exists "collection_public_read" on public.collection;
-create policy "collection_public_read" on public.collection
-  for select using (true);
+drop policy if exists "collection_public_read" on public.collection;   -- versión antigua: todo era público
+drop policy if exists "collection_read" on public.collection;
+create policy "collection_read" on public.collection
+  for select using (owner = (select auth.uid()) or private.is_public_collection(owner));
 
 drop policy if exists "collection_owner_write" on public.collection;
 create policy "collection_owner_write" on public.collection
@@ -78,9 +122,10 @@ create table if not exists public.collection_value_history (
 
 alter table public.collection_value_history enable row level security;
 
-drop policy if exists "value_history_public_read" on public.collection_value_history;
-create policy "value_history_public_read" on public.collection_value_history
-  for select using (true);
+drop policy if exists "value_history_public_read" on public.collection_value_history;   -- versión antigua: todo era público
+drop policy if exists "value_history_read" on public.collection_value_history;
+create policy "value_history_read" on public.collection_value_history
+  for select using (owner = (select auth.uid()) or private.is_public_collection(owner));
 
 
 -- ───────── Valor de la colección en una sola moneda (v3.13) ─────────
@@ -124,3 +169,21 @@ create policy "collection_cost_owner_all" on public.collection_cost
   for all to authenticated
   using (owner = auth.uid())
   with check (owner = auth.uid());
+
+-- ───────── Borrar la propia cuenta (en cascada, todos sus datos) ─────────
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path to ''
+as $$
+begin
+  if (select auth.uid()) is null then
+    raise exception 'No hay sesión iniciada';
+  end if;
+  delete from auth.users where id = (select auth.uid());
+end;
+$$;
+
+revoke execute on function public.delete_my_account() from public, anon;
+grant execute on function public.delete_my_account() to authenticated;

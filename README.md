@@ -2,7 +2,7 @@
 
 **Kard Lume** es una herramienta profesional de gestión para jugadores de TCG (Trading Card Games). Permite escanear cartas físicamente, consultar precios en tiempo real y construir mazos competitivos de **Pokémon TCG** y **Magic: The Gathering** con validación de reglas avanzada.
 
-![Versión](https://img.shields.io/badge/Versi%C3%B3n-3.16.0-gold)
+![Versión](https://img.shields.io/badge/Versi%C3%B3n-3.17.0-gold)
 ![Tech](https://img.shields.io/badge/Tech-Vanilla_JS-blue)
 ![OCR](https://img.shields.io/badge/OCR-Tesseract.js-green)
 
@@ -84,6 +84,16 @@ Desarrollado para la comunidad de TCG.
 
 ---
 
+## Pruebas
+
+Sin dependencias; solo hace falta Node 20 o superior:
+
+```bash
+node --test tests/*.test.mjs
+```
+
+---
+
 ## Demo pública y colección en la nube
 
 ### Demo (GitHub Pages)
@@ -95,13 +105,17 @@ URL: `https://jsgarcia87.github.io/SnapTCG/`. Añade `?demo` a la URL para forza
 Sin configurar nada, la colección y los mazos se guardan en `localStorage` (modo demo). Para publicar tus cartas:
 
 1. Crea un proyecto en [supabase.com](https://supabase.com) y ejecuta [`supabase/schema.sql`](supabase/schema.sql) en el **SQL Editor**.
-2. **Authentication → Users → Add user**: crea tu usuario (email). Copia su **UUID**.
+2. **Authentication → Users → Add user**: crea tu usuario (email). Copia su **UUID**. Las colecciones son privadas por defecto; para publicar la tuya ejecuta en el SQL Editor:
+   ```sql
+   insert into public.profiles (id, public_collection) values ('TU-UUID', true)
+   on conflict (id) do update set public_collection = true, updated_at = now();
+   ```
 3. **Authentication → Providers/Sign In**: desactiva *Allow new users to sign up*.
 4. **Authentication → URL Configuration**: añade `https://jsgarcia87.github.io/SnapTCG/` a *Redirect URLs* (y como *Site URL*).
 5. Rellena [`js/config.js`](js/config.js) con `SUPABASE_URL`, `SUPABASE_ANON_KEY` (Project Settings → API → *anon public*) y `PUBLIC_OWNER_ID` (el UUID del paso 2).
 6. Haz commit y push. Entra en la pestaña **Colección**, inicia sesión con tu email (enlace mágico) y añade cartas desde el detalle de carta.
 
-**Seguridad:** la *anon key* es pública por diseño; las políticas RLS permiten a cualquiera **leer** la colección, pero solo el dueño autenticado puede escribir. Los mazos son privados (solo tú los ves). No pongas nunca la `service_role key` en el repositorio.
+**Seguridad:** la *anon key* es pública por diseño; las políticas RLS permiten a cualquiera **leer** las colecciones marcadas como públicas, pero solo el dueño autenticado puede escribir. Los mazos son privados (solo tú los ves). No pongas nunca la `service_role key` en el repositorio.
 
 **CSP y SRI:** `index.html` lleva una Content-Security-Policy (meta) que limita scripts, conexiones e imágenes a los orígenes que usa la app, y los tres scripts de jsDelivr (Tesseract, SDK de TCGdex y Supabase) van con versión exacta e `integrity` SHA-384. Al actualizar una de esas versiones hay que recalcular el hash (`openssl dgst -sha384 -binary fichero | openssl base64 -A`). Limitación conocida: los `onclick` inline obligan a mantener `'unsafe-inline'` en `script-src`; para quitarlo hay que migrarlos a `addEventListener`. Nota: `frame-ancestors` no funciona en una meta; si se sirve con cabeceras, añádela allí.
 
