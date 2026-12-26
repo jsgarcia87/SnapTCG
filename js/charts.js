@@ -5,8 +5,8 @@
  * Depende de: prices.js (formatMoney), stats.js (esc)
  */
 
-const CHART_W = 320, CHART_H = 132;
-const CHART_PAD = { l: 8, r: 8, t: 14, b: 22 };
+const CHART_H = 160;
+const CHART_LETRA = 6.6;   // ancho medio de un carácter a 11 px
 
 function shortDate(day) {
   const d = new Date(day + "T00:00:00Z");
@@ -16,19 +16,23 @@ function shortDate(day) {
 /**
  * Gráfica de línea con área, mínimo/máximo y fechas extremas.
  * @param {{day:string, v:number}[]} points ordenados por día (≥ 2)
- * @param {{moneda?:string, label?:string}} opts
+ * @param {{moneda?:string, label?:string, width?:number}} opts width: ancho en px del hueco (1 unidad = 1 px)
  */
-function lineChart(points, { moneda = "eur", label = "Evolución" } = {}) {
+function lineChart(points, { moneda = "eur", label = "Evolución", width = 0 } = {}) {
+  const W = Math.max(240, width || 320);
   const vals = points.map(p => p.v);
   let min = Math.min(...vals), max = Math.max(...vals);
   if (min === max) { min *= 0.95; max = max * 1.05 || 1; }
   const t0 = Date.parse(points[0].day), t1 = Date.parse(points[points.length - 1].day);
-  const iw = CHART_W - CHART_PAD.l - CHART_PAD.r, ih = CHART_H - CHART_PAD.t - CHART_PAD.b;
-  const x = p => CHART_PAD.l + (t1 === t0 ? iw : ((Date.parse(p.day) - t0) / (t1 - t0)) * iw);
-  const y = v => CHART_PAD.t + ih - ((v - min) / (max - min)) * ih;
+  // Los importes van en su propia columna, a la izquierda, para que la curva no los pise
+  const ejes = [formatMoney(max, moneda), formatMoney(min, moneda)];
+  const pad = { l: Math.ceil(Math.max(...ejes.map(e => e.length)) * CHART_LETRA) + 10, r: 8, t: 10, b: 26 };
+  const iw = W - pad.l - pad.r, ih = CHART_H - pad.t - pad.b;
+  const x = p => pad.l + (t1 === t0 ? iw : ((Date.parse(p.day) - t0) / (t1 - t0)) * iw);
+  const y = v => pad.t + ih - ((v - min) / (max - min)) * ih;
 
   const line = points.map((p, i) => `${i ? "L" : "M"}${x(p).toFixed(1)},${y(p.v).toFixed(1)}`).join(" ");
-  const base = CHART_PAD.t + ih;
+  const base = pad.t + ih;
   const area = `${line} L${x(points[points.length - 1]).toFixed(1)},${base} L${x(points[0]).toFixed(1)},${base} Z`;
   const last = points[points.length - 1], first = points[0];
   const delta = first.v > 0 ? ((last.v - first.v) / first.v) * 100 : null;
@@ -38,17 +42,17 @@ function lineChart(points, { moneda = "eur", label = "Evolución" } = {}) {
   const dots = points.length <= 120 ? points.map(p =>
     `<circle class="chart-hit" cx="${x(p).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="7"><title>${esc(shortDate(p.day))}: ${esc(formatMoney(p.v, moneda))}</title></circle>`).join("") : "";
 
-  return `<svg class="chart" viewBox="0 0 ${CHART_W} ${CHART_H}" role="img" aria-label="${esc(aria)}">
-    <line class="chart-grid" x1="${CHART_PAD.l}" x2="${CHART_W - CHART_PAD.r}" y1="${y(max).toFixed(1)}" y2="${y(max).toFixed(1)}"/>
-    <line class="chart-grid" x1="${CHART_PAD.l}" x2="${CHART_W - CHART_PAD.r}" y1="${y(min).toFixed(1)}" y2="${y(min).toFixed(1)}"/>
+  return `<svg class="chart" viewBox="0 0 ${W} ${CHART_H}" height="${CHART_H}" role="img" aria-label="${esc(aria)}">
+    <line class="chart-grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(max).toFixed(1)}" y2="${y(max).toFixed(1)}"/>
+    <line class="chart-grid" x1="${pad.l}" x2="${W - pad.r}" y1="${y(min).toFixed(1)}" y2="${y(min).toFixed(1)}"/>
     <path class="chart-area" d="${area}"/>
     <path class="chart-line" d="${line}"/>
     <circle class="chart-end" cx="${x(last).toFixed(1)}" cy="${y(last.v).toFixed(1)}" r="3.5"/>
     ${dots}
-    <text class="chart-label" x="${CHART_PAD.l}" y="${y(max) - 4}">${esc(formatMoney(max, moneda))}</text>
-    <text class="chart-label" x="${CHART_PAD.l}" y="${y(min) - 4}">${esc(formatMoney(min, moneda))}</text>
-    <text class="chart-label" x="${CHART_PAD.l}" y="${CHART_H - 6}">${esc(shortDate(first.day))}</text>
-    <text class="chart-label" x="${CHART_W - CHART_PAD.r}" y="${CHART_H - 6}" text-anchor="end">${esc(shortDate(last.day))}</text>
+    <text class="chart-label" x="0" y="${(y(max) + 4).toFixed(1)}">${esc(ejes[0])}</text>
+    <text class="chart-label" x="0" y="${(y(min) + 4).toFixed(1)}">${esc(ejes[1])}</text>
+    <text class="chart-label" x="${pad.l}" y="${CHART_H - 6}">${esc(shortDate(first.day))}</text>
+    <text class="chart-label" x="${W - pad.r}" y="${CHART_H - 6}" text-anchor="end">${esc(shortDate(last.day))}</text>
   </svg>`;
 }
 

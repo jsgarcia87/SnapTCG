@@ -142,6 +142,7 @@ function updateFormat() {
 }
 
 function addCardToDeck(card, juego) {
+  cerrarDeshacer();
   const juegoMazo = currentDeck.length ? juegoDelMazo() : card.tipo || juego;
   if (card.tipo && card.tipo !== juegoMazo) {
     showDeckToast(`Este mazo es de ${GAME_NAMES[juegoMazo]}: crea uno nuevo para cartas de ${GAME_NAMES[card.tipo]}`, "warn");
@@ -179,17 +180,26 @@ function removeCardFromDeck(cardId, all = false) {
   const idx = currentDeck.findIndex(e => e.card.id === cardId);
   if (idx === -1) return;
   
-  if (all || currentDeck[idx].qty <= 1) { currentDeck.splice(idx, 1); }
-  else { currentDeck[idx].qty--; }
+  const ultima = all || currentDeck[idx].qty <= 1, entrada = currentDeck[idx];
+  cerrarDeshacer();
+  if (ultima) currentDeck.splice(idx, 1);
+  else entrada.qty--;
   
   renderDeckList();
   renderDeckStats();
+  if (ultima) showDeckToast(`${entrada.card.nombre} fuera del mazo`, "warn", () => {
+    currentDeck.splice(idx, 0, entrada);
+    deckGame = entrada.card.tipo;
+    renderDeckList();
+    renderDeckStats();
+  });
 }
 
 /** Marca o desmarca una carta como comandante (dos solo si ambas admiten compañero). */
 function toggleCommander(cardId) {
   const e = currentDeck.find(x => x.card.id === cardId);
   if (!e) return;
+  cerrarDeshacer();
   if (e.commander) delete e.commander;
   else {
     const otros = currentDeck.filter(x => x.commander);
@@ -206,6 +216,7 @@ function setDeckGame(juego) {
     showDeckToast(`Este mazo es de ${GAME_NAMES[juegoDelMazo()]}: pulsa «Nuevo» para empezar uno de ${GAME_NAMES[juego]}`, "warn");
     return;
   }
+  cerrarDeshacer();
   setGame(juego);
   syncFormatSelector();
   renderDeckList();
@@ -395,6 +406,7 @@ function renderDeckLibrary() {
 
 function loadDeck(idx) {
   const deck = allDecks[idx];
+  const deshacer = mazoSinGuardar() ? fotoDelEditor() : null;
   currentDeck = deck.cards.map(e => ({ ...e }));   // copia: editar no debe tocar el mazo guardado
   deckGame = deck.juego;
   editingDeckId = deck.id;
@@ -408,7 +420,8 @@ function loadDeck(idx) {
   showDeckTab('editor');
   renderDeckList();
   renderDeckStats();
-  showDeckToast("Mazo cargado", "success");
+  if (deshacer) showDeckToast("Mazo cargado. El anterior tenía cambios sin guardar", "warn", deshacer);
+  else showDeckToast("Mazo cargado", "success");
 }
 
 function deleteDeck(idx) {
@@ -421,7 +434,33 @@ function deleteDeck(idx) {
   }
 }
 
+/** ¿Hay en el editor algo que no esté guardado? */
+function mazoSinGuardar() {
+  if (!currentDeck.length) return false;
+  const guardado = allDecks.find(d => d.id === editingDeckId);
+  const firma = cards => cards.map(e => `${e.card.id}×${e.qty}${e.commander ? "*" : ""}`).sort().join("|");
+  return !guardado || guardado.nombre !== (document.getElementById("deck-name-input").value.trim() || "Nuevo Mazo")
+    || guardado.formato !== currentFormat || firma(guardado.cards) !== firma(currentDeck);
+}
+
+/** Guarda el estado del editor y devuelve la función que lo recupera. */
+function fotoDelEditor() {
+  const f = { cards: currentDeck, game: deckGame, id: editingDeckId, base: editingDeckBase, formato: currentFormat,
+    nombre: document.getElementById("deck-name-input").value, juego: juegoDelMazo() };
+  return () => {
+    currentDeck = f.cards; deckGame = f.game; editingDeckBase = f.base; currentFormat = f.formato;
+    editingDeckId = allDecks.some(d => d.id === f.id) ? f.id : null;
+    document.getElementById("deck-name-input").value = f.nombre;
+    document.getElementById("deck-format-selector").value = f.formato;
+    if (juegoActual !== f.juego) setGame(f.juego);
+    showDeckTab("editor");
+    renderDeckList();
+    renderDeckStats();
+  };
+}
+
 function newDeck() {
+  const deshacer = currentDeck.length ? fotoDelEditor() : null;
   currentDeck = [];
   deckGame = null;
   editingDeckId = null;
@@ -429,6 +468,7 @@ function newDeck() {
   document.getElementById("deck-name-input").value = "";
   renderDeckList();
   renderDeckStats();
+  if (deshacer) showDeckToast("Mazo nuevo. El anterior se ha quitado del editor", "warn", deshacer);
 }
 
 function showDeckTab(tab) {
@@ -448,24 +488,37 @@ function showDeckTab(tab) {
   if (isAnalysis) renderDeckAnalysis();
 }
 
-function showDeckToast(msg, type) {
+/** Aviso breve. Con `deshacer` (función) lleva un botón y dura 7 s. */
+function showDeckToast(msg, type, deshacer) {
+  cerrarDeshacer();
   const toast = document.createElement("div");
   toast.setAttribute("role", "status");
-  toast.style.cssText = `
-    position: fixed; top: 24px; left: 50%; transform: translateX(-50%);
-    background: ${type === 'success' ? '#4ade80' : '#f5c842'};
-    color: #000; padding: 12px 24px; border-radius: 12px;
-    font-weight: 800; font-size: 14px; z-index: 1000;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.3);
-    animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  `;
+  toast.className = "app-toast";
+  toast.style.background = type === "success" ? "#4ade80" : "#f5c842";
   toast.textContent = msg;
+  if (deshacer) {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "toast-undo";
+    btn.textContent = "Deshacer";
+    btn.onclick = () => { cerrarDeshacer(); deshacer(); };
+    toast.appendChild(btn);
+    toastDeshacer = toast;
+  }
   document.body.appendChild(toast);
   
   setTimeout(() => {
+    if (toastDeshacer === toast) toastDeshacer = null;
     toast.style.animation = "toastOut 0.3s forwards";
     setTimeout(() => toast.remove(), 300);
-  }, 2000);
+  }, deshacer ? 7000 : 2000);
+}
+
+let toastDeshacer = null;
+/** Retira el «Deshacer» pendiente: tras otro cambio, volver atrás borraría ese cambio. */
+function cerrarDeshacer() {
+  if (toastDeshacer) toastDeshacer.remove();
+  toastDeshacer = null;
 }
 
 const style = document.createElement('style');

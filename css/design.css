@@ -79,6 +79,8 @@ body {
 .skip-link:focus { top: 12px; }
 #app-content:focus { outline: none; }
 body.modal-open { overflow: hidden; }
+body { --game-rgb: var(--pk-accent-rgb); }
+body.mode-magic { --game-rgb: var(--mtg-accent-rgb); }   /* el juego solo tiñe el fondo */
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -257,9 +259,7 @@ body.modal-open { overflow: hidden; }
   padding-bottom: var(--safe-area-bottom);
 }
 
-.sidebar-header-desktop,
-.sidebar-pro-card,
-.sidebar-user-card {
+.sidebar-header-desktop, .sidebar-user-card {
   display: none !important;
 }
 
@@ -530,7 +530,6 @@ body.modal-open { overflow: hidden; }
 
 .seg-lime { background: #AFF33F; }
 .seg-purple { background: #eb9486; }
-.seg-orange { background: #F59E0B; }
 
 .mcl-legend {
   display: flex;
@@ -555,17 +554,10 @@ body.modal-open { overflow: hidden; }
 
 .dot-lime { background: #65A30D; }
 .dot-purple { background: #eb9486; }
-.dot-orange { background: #F59E0B; }
 
 .mcl-spark {
   height: 60px;
   margin: 2px 0 8px;
-}
-
-.spark-smooth-svg {
-  width: 100%;
-  height: 100%;
-  display: block;
 }
 
 .mcl-footer-text {
@@ -695,21 +687,6 @@ body.modal-open { overflow: hidden; }
   text-overflow: ellipsis;
 }
 
-.mover-perf-bar {
-  width: 50px;
-  height: 6px;
-  background: #f1f0f2;
-  border-radius: var(--radius-pill);
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.perf-bar-fill {
-  height: 100%;
-  background: #AFF33F;
-  border-radius: var(--radius-pill);
-}
-
 .mover-price-wrap {
   display: flex;
   flex-direction: column;
@@ -723,26 +700,6 @@ body.modal-open { overflow: hidden; }
   font-weight: 800;
   color: #0F172A;
   font-variant-numeric: tabular-nums;
-}
-
-.mover-quick-btn {
-  width: 28px;
-  height: 28px;
-  border-radius: 8px;
-  background: #f9f8f8;
-  border: 1px solid var(--border-color);
-  color: var(--text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.mover-quick-btn:hover {
-  background: #AFF33F;
-  color: #0F172A;
-  border-color: #AFF33F;
 }
 
 /* Mazo Activo y Abanico 3D */
@@ -898,110 +855,6 @@ body.modal-open { overflow: hidden; }
 }
 
 /* Fila 3: Banner Escáner + Últimos Escaneos */
-.home-bottom-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 18px;
-}
-
-.scanner-hero-banner {
-  background: var(--surface-dark);
-  color: #FFFFFF;
-  border-radius: var(--radius-lg);
-  padding: 22px;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-  border: 1px solid var(--surface-dark-border);
-  box-shadow: 0 10px 25px -5px rgba(23, 34, 49, 0.28);
-  cursor: pointer;
-  transition: all var(--transition-fast);
-}
-
-.scanner-hero-banner:hover {
-  transform: translateY(-2px);
-  border-color: rgba(175, 243, 63, 0.4);
-  box-shadow: 0 14px 30px -4px rgba(23, 34, 49, 0.38);
-}
-
-.shb-viewfinder {
-  position: relative;
-  width: 58px;
-  height: 70px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.04);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-}
-
-.reticle-corner {
-  position: absolute;
-  width: 10px;
-  height: 10px;
-}
-
-.reticle-corner.top-left { top: 0; left: 0; border-top: 2.5px solid #AFF33F; border-left: 2.5px solid #AFF33F; border-top-left-radius: 4px; }
-.reticle-corner.top-right { top: 0; right: 0; border-top: 2.5px solid #AFF33F; border-right: 2.5px solid #AFF33F; border-top-right-radius: 4px; }
-.reticle-corner.bottom-left { bottom: 0; left: 0; border-bottom: 2.5px solid #AFF33F; border-left: 2.5px solid #AFF33F; border-bottom-left-radius: 4px; }
-.reticle-corner.bottom-right { bottom: 0; right: 0; border-bottom: 2.5px solid #AFF33F; border-right: 2.5px solid #AFF33F; border-bottom-right-radius: 4px; }
-
-.scanner-svg-icon {
-  width: 26px;
-  height: 26px;
-  color: #AFF33F;
-}
-
-.shb-content {
-  flex: 1;
-  min-width: 0;
-}
-
-.shb-tag {
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.1em;
-  color: #AFF33F;
-  display: block;
-  margin-bottom: 4px;
-}
-
-.shb-title {
-  font-size: 15px;
-  font-weight: 800;
-  letter-spacing: -0.01em;
-  color: #FFFFFF;
-  margin: 0 0 4px;
-  line-height: 1.25;
-}
-
-.shb-desc {
-  font-size: 12px;
-  color: #7e7f9a;
-  margin: 0;
-  line-height: 1.4;
-}
-
-.shb-action-circle {
-  width: 42px;
-  height: 42px;
-  border-radius: var(--radius-pill);
-  background: var(--accent-color);
-  color: #0F172A;
-  border: none;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  flex-shrink: 0;
-  cursor: pointer;
-  box-shadow: 0 4px 14px rgba(175, 243, 63, 0.4);
-  transition: transform var(--transition-fast);
-}
-
-.scanner-hero-banner:hover .shb-action-circle {
-  transform: scale(1.08);
-}
 
 .recent-card-row {
   display: flex;
@@ -2029,62 +1882,17 @@ body.modal-open { overflow: hidden; }
   }
 
   /* Card Pro en Sidebar */
-  .sidebar-pro-card {
-    display: flex !important;
-    flex-direction: column;
-    background: var(--surface-dark);
-    border: 1px solid var(--surface-dark-border);
-    border-radius: 14px;
-    padding: 14px;
-    color: #FFFFFF;
-    margin-top: auto;
-    margin-bottom: 12px;
-    cursor: pointer;
-    transition: all var(--transition-fast);
-  }
+  
 
-  .sidebar-pro-card:hover {
-    border-color: rgba(175, 243, 63, 0.4);
-    transform: translateY(-2px);
-  }
+  
 
-  .spc-badge-icon {
-    width: 32px;
-    height: 32px;
-    border-radius: 8px;
-    background: rgba(175, 243, 63, 0.15);
-    color: #AFF33F;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    margin-bottom: 8px;
-  }
+  
 
-  .spc-title {
-    font-size: 13px;
-    font-weight: 800;
-    color: #FFFFFF;
-    display: block;
-  }
+  
 
-  .spc-desc {
-    font-size: 11px;
-    color: #7e7f9a;
-    display: block;
-    margin-bottom: 8px;
-  }
+  
 
-  .spc-btn {
-    background: #AFF33F;
-    color: #0F172A;
-    border: none;
-    border-radius: 8px;
-    padding: 6px 12px;
-    font-size: 11px;
-    font-weight: 800;
-    cursor: pointer;
-    align-self: flex-start;
-  }
+  
 
   /* Usuario en Sidebar */
   .sidebar-user-card {
@@ -2147,9 +1955,7 @@ body.modal-open { overflow: hidden; }
     grid-template-columns: 1.4fr 1fr;
   }
 
-  .home-bottom-grid {
-    grid-template-columns: 1.4fr 1fr;
-  }
+  
 
   .results-grid {
     grid-template-columns: repeat(auto-fill, minmax(185px, 1fr));
@@ -2213,7 +2019,6 @@ body.modal-open { overflow: hidden; }
 .alert-row-item:hover, .alert-row-item:focus-visible { background: rgba(148, 163, 184, 0.14); }
 .alert-row-item.alert-below, .alert-row-item.alert-down { border-left-color: #dc2626; }
 .alert-row-item.alert-above, .alert-row-item.alert-up { border-left-color: #16a34a; }
-.home-alerts-panel { margin-bottom: 16px; }
 
 /* Análisis, avisos y herramientas de la colección */
 .an-sub { margin: 14px 0 4px; font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted, #5b5c78); }
@@ -2244,10 +2049,10 @@ body.modal-open { overflow: hidden; }
 .deck-action-bar .dab-btn { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
 
 /* Botones de icono: sin el relleno común de los botones, que los deformaba o dejaba el icono en 0 px */
-.close-modal, .cam-ctrl-btn, .dcr-btn, .sdi-btn, .mover-quick-btn, .shb-action-circle { padding: 0; min-height: 0; flex-shrink: 0; }
+.close-modal, .cam-ctrl-btn, .dcr-btn, .sdi-btn { padding: 0; min-height: 0; flex-shrink: 0; }
 .dcr-btn { display: inline-flex; align-items: center; justify-content: center; }
 .cam-ctrl-btn { width: 40px; height: 40px; }
-.mover-quick-btn { width: 36px; height: 36px; }
+
 .sdi-btn { width: 44px; height: 44px; }
 
 /* Ficha de carta */
@@ -2296,14 +2101,51 @@ body.scanning .search-panel { display: none; }
 
 /* Inicio en móvil: la columna no crece con los textos largos */
 @media (max-width: 899px) {
-  .home-middle-grid, .home-bottom-grid { grid-template-columns: minmax(0, 1fr); }
+  .home-middle-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 639px) {
   .home-metrics-grid { grid-template-columns: minmax(0, 1fr); }
-  .mover-perf-bar { display: none; }
+  
 }
 
 /* Foco de teclado sobre fondos oscuros */
-.dark-hero-card :focus-visible, .portfolio-hero-card :focus-visible, .scanner-container :focus-visible, .scanner-hero-banner :focus-visible { outline-color: #AFF33F; }
+.dark-hero-card :focus-visible, .portfolio-hero-card :focus-visible, .scanner-container :focus-visible { outline-color: #AFF33F; }
 .recent-card-row:focus-visible, .alert-row-item:focus-visible { outline-offset: -2px; }
 #app-content:focus { outline: none; }
+
+/* Avisos breves, con «Deshacer» cuando se puede volver atrás */
+.app-toast { position: fixed; top: calc(16px + env(safe-area-inset-top, 0px)); left: 50%; transform: translateX(-50%); z-index: 1000; display: flex; align-items: center; gap: 12px;
+  width: max-content; max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: 12px; color: #0F172A; font-size: 14px; font-weight: 700;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); animation: toastIn 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+.toast-undo { flex-shrink: 0; min-height: 44px; margin: -6px -12px -6px 0; padding: 8px 14px; border-radius: 10px; background: #0F172A; color: #FFFFFF; }
+
+/* Colección: buscar, filtros y opciones en una línea; lo demás, plegado */
+.col-bar { display: flex; flex-wrap: wrap; gap: 8px; }
+.col-bar .search-bar { flex: 1 1 100%; margin: 0; }
+.col-bar .dab-btn { flex: 1 1 0; min-height: 44px; background: #FFFFFF; }
+.col-bar .dab-btn[aria-expanded="true"] { background: #0F172A; color: #FFFFFF; }
+#collection-body [hidden] { display: none; }
+#collection-body .results-grid { margin-top: 0; }
+.portfolio-hero-card { margin-bottom: 0; }
+.phc-fecha { margin: 6px 0 0; font-size: 12px; color: #a9aabc; }
+.phc-fecha.stale { color: #fbbf24; }
+.col-tools { margin-bottom: 0; }
+@media (max-width: 639px) {
+  .portfolio-hero-card { padding: 16px; gap: 10px; }
+  .portfolio-hero-card .phc-stats-grid { margin-top: 0; gap: 6px; }
+  .portfolio-hero-card .phc-stat { padding: 6px 4px; }
+}
+@media (min-width: 900px) {
+  .col-bar .search-bar { flex: 1 1 0; }
+  .col-bar .dab-btn { flex: 0 0 auto; }
+  /* En escritorio el botón de escanear es el de la cabecera, siempre a la vista */
+  .mcd-action-bar, .search-bar .scan-btn, .placeholder-scan, body.scanning .header-cta-lime { display: none; }
+}
+
+/* Gráficas a su ancho real, con las letras a su tamaño */
+.spark { display: block; width: 100%; height: 100%; }
+.chart { height: 160px; }
+.chart-label { font-size: 11px; }
+.dark-hero-card .mcl-spark { margin: 4px 0 14px; }
+.dark-hero-card .mcl-footer-text { margin: 0; color: #a9aabc; }
+.hpc-link-btn { min-height: 32px; margin: -6px 0; }

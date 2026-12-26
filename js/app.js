@@ -12,19 +12,9 @@ let sesionCartas = [];
 // ─────────────────────────────────────────────
 //  DYNAMIC THEMING
 // ─────────────────────────────────────────────
+/** El color de la app no cambia con el juego: así las ganancias y los botones se leen igual en los dos. */
 function updateAppTheme() {
-  const isMagic = juegoActual === "magic";
-  const root = document.documentElement;
-  
-  if (isMagic) {
-    root.style.setProperty('--accent-color', 'var(--mtg-accent)');
-    root.style.setProperty('--accent-rgb', 'var(--mtg-accent-rgb)');
-    document.body.className = "mode-magic figma-theme";
-  } else {
-    root.style.setProperty('--accent-color', 'var(--pk-accent)');
-    root.style.setProperty('--accent-rgb', 'var(--pk-accent-rgb)');
-    document.body.className = "mode-pokemon figma-theme";
-  }
+  document.body.className = `mode-${juegoActual} figma-theme`;
 }
 
 function setGame(juego) {
@@ -517,8 +507,21 @@ function pintarGraficoModal(carta, days) {
       : "No hay datos en este rango."}</div>${pts.length >= 2 ? rangePills(days, [30, 90, 365], "cambiarRangoModal") : ""}`;
     return;
   }
-  box.innerHTML = `${rangePills(days, [30, 90, 365], "cambiarRangoModal")}${lineChart(visibles, { moneda: carta.moneda, label: "Evolución del precio" })}`;
+  rangoModal = days;
+  box.innerHTML = `${rangePills(days, [30, 90, 365], "cambiarRangoModal")}${lineChart(visibles, { moneda: carta.moneda, label: "Evolución del precio", width: box.clientWidth })}`;
 }
+
+// Las gráficas se dibujan al ancho real: si cambia, se vuelven a dibujar
+let rangoModal = 90, anchoVentana = window.innerWidth, esperaGraficas = null;
+window.addEventListener("resize", () => {
+  if (window.innerWidth === anchoVentana) return;   // en móvil, esconder la barra del navegador también avisa
+  anchoVentana = window.innerWidth;
+  clearTimeout(esperaGraficas);
+  esperaGraficas = setTimeout(() => {
+    paintValueChart();
+    if (window._currentCard && document.querySelector("#price-chart .chart")) pintarGraficoModal(window._currentCard, rangoModal);
+  }, 150);
+});
 
 function cambiarRangoModal(days) {
   if (window._currentCard) pintarGraficoModal(window._currentCard, days);
