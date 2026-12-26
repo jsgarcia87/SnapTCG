@@ -4,6 +4,30 @@ Todos los cambios notables de este proyecto se documentan en este archivo según
 
 ---
 
+## [3.19.0] - 2026-12-26
+
+Primera tanda de la auditoría de diseño.
+
+### Ficha de carta
+- Vuelven a verse la carta, el botón de cerrar y las etiquetas: un cambio de octubre había borrado sus estilos. Un test avisa si alguna clase de la ficha se queda sin ellos.
+- El precio sube justo debajo del nombre. «Añadir a colección», «Añadir al mazo» y el botón de cerrar están siempre a la vista.
+
+### Escáner
+- Al abrirlo se ven el visor entero y el botón «Capturar», en móvil y en escritorio. El buscador se esconde mientras la cámara está abierta y vuelve al cerrarla.
+- El visor indica si busca cartas de Pokémon o de Magic.
+
+### Lectura
+- Precios, subidas, bajadas y textos grises cumplen el contraste mínimo (WCAG AA). El verde lima deja de usarse como color de texto sobre fondo claro.
+- El Inicio ya no se sale de la pantalla en móvil con nombres de edición largos.
+- La etiqueta de cantidad vuelve a su tamaño, y los botones de icono ya no salen ovalados ni con el icono aplastado.
+
+### Teclado
+- Enter y Espacio abren las cartas sin cerrarlas al instante. Las últimas cartas añadidas también se abren con el teclado.
+- El foco no sale de la ficha ni de la exportación mientras están abiertas, y al cerrar vuelve a donde estaba.
+- El borde de foco se ve sobre fondo claro.
+
+---
+
 ## [3.18.0] - 2026-12-26
 
 ### Precios

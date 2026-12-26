@@ -17,7 +17,7 @@
   
   --text-primary: #0F172A;
   --text-secondary: #5b5c78;
-  --text-muted: #7e7f9a;
+  --text-muted: #666782;
 
   --border-color: #e5e4ea;
   --border-bright: #d2d1da;
@@ -451,7 +451,7 @@ body.modal-open { overflow: hidden; }
 .trend-tag-green {
   font-size: 11px;
   font-weight: 800;
-  color: #14532D;
+  color: #0F172A;
   background: var(--accent-color);
   padding: 2px 9px;
   border-radius: var(--radius-pill);
@@ -617,7 +617,7 @@ body.modal-open { overflow: hidden; }
   border: none;
   font-size: 12px;
   font-weight: 700;
-  color: #65A30D;
+  color: #3F6212;
   cursor: pointer;
   padding: 4px 8px;
   border-radius: 6px;
@@ -1234,7 +1234,7 @@ body.modal-open { overflow: hidden; }
 
 .gt-btn.active-magic {
   background: #eb9486;
-  color: #FFFFFF;
+  color: #0F172A;
   box-shadow: 0 2px 6px rgba(235, 148, 134, 0.35);
 }
 
@@ -1386,7 +1386,7 @@ body.modal-open { overflow: hidden; }
 .portfolio-hero-card .phc-lbl {
   font-size: 10px;
   font-weight: 700;
-  color: #7e7f9a;
+  color: #a9aabc;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   margin-top: 2px;
@@ -1737,7 +1737,7 @@ body.modal-open { overflow: hidden; }
 .scanner-lang-pill {
   background: rgba(23, 34, 49, 0.88);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #7e7f9a;
+  color: #d2d1da;
 }
 
 .scanner-lang-pill:hover {
@@ -2194,9 +2194,10 @@ body.modal-open { overflow: hidden; }
 .pl-up { color: #15803d; }
 .pl-down { color: #dc2626; }
 .pl-none { color: var(--text-muted, #5b5c78); }
+.portfolio-hero-card .pl-none { color: #a9aabc; }
 .dark-hero-card .pl-up, .portfolio-hero-card .pl-up { color: #4ade80; }
 .dark-hero-card .pl-down, .portfolio-hero-card .pl-down { color: #f87171; }
-.trend-tag-red { background: rgba(248, 113, 113, 0.16); color: #dc2626; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 800; }
+.trend-tag-red { background: rgba(248, 113, 113, 0.16); color: #b91c1c; border-radius: 999px; padding: 2px 8px; font-size: 12px; font-weight: 800; }
 .phc-pl { margin: 6px 0 0; font-size: 13px; font-weight: 700; }
 .card-pl { margin: 2px 0 0; font-size: 12px; font-weight: 800; }
 .detail-cost, .detail-alert { margin: 14px 0; display: flex; flex-direction: column; gap: 8px; }
@@ -2241,3 +2242,68 @@ body.modal-open { overflow: hidden; }
 .history-item[role="button"]:focus-visible { outline: 2px solid #0F172A; outline-offset: 2px; }
 #results-grid { scroll-margin-top: 88px; }   /* que la cabecera fija no tape la primera fila */
 .deck-action-bar .dab-btn { flex: 1 1 0; min-width: 0; padding-left: 8px; padding-right: 8px; }
+
+/* Botones de icono: sin el relleno común de los botones, que los deformaba o dejaba el icono en 0 px */
+.close-modal, .cam-ctrl-btn, .dcr-btn, .sdi-btn, .mover-quick-btn, .shb-action-circle { padding: 0; min-height: 0; flex-shrink: 0; }
+.dcr-btn { display: inline-flex; align-items: center; justify-content: center; }
+.cam-ctrl-btn { width: 40px; height: 40px; }
+.mover-quick-btn { width: 36px; height: 36px; }
+.sdi-btn { width: 44px; height: 44px; }
+
+/* Ficha de carta */
+.close-modal { position: sticky; top: 0; z-index: 5; align-self: flex-end; justify-self: end; grid-column: 1 / -1;
+  width: 44px; height: 44px; margin-bottom: -68px; background: #f1f0f2; color: #0F172A; }
+.modal-detail { padding-bottom: 0; }
+.modal-card-visual { display: flex; justify-content: center; flex-shrink: 0; width: 100%; aspect-ratio: auto; background: none; border-radius: 0; overflow: visible; }
+.modal-card-visual .detail-card-wrapper { width: min(50%, 25dvh); aspect-ratio: 5 / 7; }
+.modal-card-visual img { height: 100%; max-height: none; }
+.detail-info { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.detail-info p { margin: 0; }
+.detail-variant { color: #0F172A; font-weight: 700; }
+.detail-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { padding: 3px 10px; border-radius: 999px; background: #f1f0f2; color: var(--text-secondary); font-size: 12px; font-weight: 600; }
+.detail-label { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--text-secondary); }
+.detail-price-main { font-size: 34px; font-weight: 800; line-height: 1.1; letter-spacing: -0.02em; color: #0F172A; font-variant-numeric: tabular-nums; }
+.detail-info .price-links { margin-top: 8px; }
+.detail-owned { font-size: 13px; color: var(--text-secondary); }
+.detail-owned strong { color: #0F172A; }
+.detail-cost, .detail-alert { margin: 0; }
+.detail-actions { position: sticky; bottom: 0; z-index: 4; display: grid; grid-template-columns: 1.3fr 1fr; gap: 8px;
+  padding: 12px 0 calc(16px + var(--safe-area-bottom)); background: #FFFFFF; border-top: 1px solid var(--border-color); }
+.detail-actions .btn-primary, .detail-actions .btn-secondary { min-height: 48px; padding: 10px 8px; font-size: 14px; }
+@media (min-width: 900px) {
+  .close-modal { margin-bottom: -72px; }
+  .modal-detail .detail-head { padding-right: 56px; }
+  .modal-card-visual .detail-card-wrapper { width: 100%; }
+}
+
+/* Escáner: el visor nunca es más alto que la pantalla y conserva su proporción 3:4 */
+.scanner-container, .scanner-actions-bar { width: min(100%, max(240px, (100dvh - 260px) * 0.75)); margin-left: auto; margin-right: auto; }
+.scanner-lang-bar { flex-wrap: nowrap; }
+.scanner-lang-pill { min-height: 36px; padding: 4px 10px; white-space: nowrap; }
+.scanner-top-bar { gap: 8px; }
+.auto-scan-status { min-width: 0; }
+.auto-scan-status span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.frame-hint { white-space: nowrap; }
+@media (max-width: 379px) {
+  .scanner-lang-bar { gap: 4px; margin-left: -8px; margin-right: -8px; }
+  .scanner-lang-pill { padding: 4px 7px; }
+}
+body.scanning .search-panel { display: none; }
+@media (max-width: 899px) {
+  body.scanning .app-header { display: none; }
+}
+
+/* Inicio en móvil: la columna no crece con los textos largos */
+@media (max-width: 899px) {
+  .home-middle-grid, .home-bottom-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 639px) {
+  .home-metrics-grid { grid-template-columns: minmax(0, 1fr); }
+  .mover-perf-bar { display: none; }
+}
+
+/* Foco de teclado sobre fondos oscuros */
+.dark-hero-card :focus-visible, .portfolio-hero-card :focus-visible, .scanner-container :focus-visible, .scanner-hero-banner :focus-visible { outline-color: #AFF33F; }
+.recent-card-row:focus-visible, .alert-row-item:focus-visible { outline-offset: -2px; }
+#app-content:focus { outline: none; }

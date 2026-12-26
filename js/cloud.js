@@ -687,7 +687,7 @@ function renderCollection() {
         }
 
         return `<article class="card-item ${isHolo ? 'is-holo-card' : ''}" tabindex="0" role="button" aria-label="Ver ${esc(c.nombre)}"
-          onclick="abrirCartaGuardada('${encKey(e.key)}')" onkeydown="if(event.key==='Enter') abrirCartaGuardada('${encKey(e.key)}')">
+          onclick="abrirCartaGuardada('${encKey(e.key)}')">
           <div class="card-artwork-wrapper">
             <div class="possession-badge">x${e.qty}</div>
             <div class="card-badges-overlay">

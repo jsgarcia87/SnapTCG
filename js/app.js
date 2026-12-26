@@ -84,7 +84,7 @@ function resetUI() {
   document.getElementById("placeholder").style.display = "flex";
   document.getElementById("spinner-wrap").classList.remove("visible");
   document.getElementById("results-grid").innerHTML = "";
-  if (!escanerAbierto()) document.getElementById("scanner-wrap").style.display = "none";   // escaneo en serie: la cámara sigue a la vista
+  if (!escanerAbierto()) mostrarEscaner(false);   // escaneo en serie: la cámara sigue a la vista
   document.getElementById("btn-back").style.display = "none";
   document.getElementById("error-box").style.display = "none";
   window._currentCard = null;
@@ -286,7 +286,6 @@ function renderizarLista(resultados, abrirUnica = false) {
     `;
     
     cardEl.onclick = () => seleccionarCarta(index);
-    cardEl.onkeypress = (e) => { if(e.key==='Enter') seleccionarCarta(index); };
     grid.appendChild(cardEl);
   });
 
@@ -434,7 +433,7 @@ function pintarPrecioModal(carta) {
 
   sec.textContent = (carta.set || "Edición Desconocida") + (carta.localId ? ` · #${carta.localId}` : "");
   if (carta.selectedVariant && carta.selectedVariant !== "normal") {
-    sec.innerHTML += ` • <span style="color:var(--accent-color)">${formatVariantName(carta.selectedVariant)}</span>`;
+    sec.innerHTML += ` • <span class="detail-variant">${formatVariantName(carta.selectedVariant)}</span>`;
   }
 
   // Estadísticas Mín / Media / Máx de mercado estilo Collectr
@@ -536,6 +535,16 @@ async function reintentarPrecioModal() {
 
 let focoPrevio = null;
 
+/** Abre un diálogo: guarda el foco, lo lleva dentro y deja el resto de la página fuera del teclado. */
+function abrirModal(id, idFoco) {
+  const modal = document.getElementById(id);
+  focoPrevio = document.activeElement;
+  modal.classList.add("active");
+  document.body.classList.add("modal-open");
+  for (const el of modal.parentElement?.children || []) if (el !== modal) el.setAttribute("inert", "");
+  document.getElementById(idFoco).focus();
+}
+
 function seleccionarCarta(index) {
   abrirDetalle(ultimosResultados[index], true);
 }
@@ -545,7 +554,6 @@ function abrirDetalle(carta, registrar = false) {
   if (!carta) return;
   if (carta.tipo !== juegoActual) setGame(carta.tipo);   // las reglas de mazo dependen del juego
   window._currentCard = carta;
-  focoPrevio = document.activeElement;
 
   document.getElementById("card-image").src = carta.imagen;
   document.getElementById("card-image").alt = `Carta ${carta.nombre}`;
@@ -577,9 +585,8 @@ function abrirDetalle(carta, registrar = false) {
       });
   }
 
-  document.getElementById("card-detail-modal").classList.add("active");
-  document.body.classList.add("modal-open");
-  document.getElementById("btn-close-detail").focus();
+  document.querySelector("#card-detail-modal .modal-detail")?.scrollTo(0, 0);
+  abrirModal("card-detail-modal", "btn-close-detail");
   if (registrar) añadirAHistorial(carta);
 }
 
@@ -652,16 +659,28 @@ async function guardarCosteActual() {
 }
 
 function closeModal() {
-  const habiaFicha = document.body.classList.contains("modal-open");
-  document.getElementById("card-detail-modal").classList.remove("active");
+  if (!document.body.classList.contains("modal-open")) return;
+  const ficha = document.getElementById("card-detail-modal"), habiaFicha = ficha.classList.contains("active");
+  ficha.classList.remove("active");
   document.getElementById("modal-overlay").classList.remove("active");
   document.body.classList.remove("modal-open");
-  if (focoPrevio && document.body.contains(focoPrevio)) focoPrevio.focus();
+  document.querySelectorAll("[inert]").forEach(el => el.removeAttribute("inert"));
+  if (focoPrevio && focoPrevio !== document.body && document.body.contains(focoPrevio)) focoPrevio.focus();
+  else document.getElementById("app-content").focus({ preventScroll: true });   // la lista se repintó con la ficha abierta
   focoPrevio = null;
   if (habiaFicha) reanudarEscaneo();   // en el escaneo en serie, cerrar la ficha pasa a la siguiente carta
 }
 
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
+/** Enter y Espacio activan las tarjetas y filas que hacen de botón. */
+function pulsarConTeclado(e) {
+  if (e.key !== "Enter" && e.key !== " ") return;
+  if (e.repeat && e.target.id === "btn-close-detail") return e.preventDefault();   // Enter mantenido: que no cierre lo que acaba de abrir
+  if (e.target.tagName === "BUTTON" || e.target.getAttribute?.("role") !== "button") return;
+  e.preventDefault();   // si no, la misma pulsación acabaría en el botón que recibe el foco
+  if (!e.repeat) e.target.click();
+}
+
+document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); else pulsarConTeclado(e); });
 
 // Aviso si un móvil carga la versión de escritorio ("Sitio para ordenador" activado en el navegador)
 function avisarModoEscritorio() {
@@ -718,7 +737,6 @@ function actualizarVistaHistorial() {
     item.setAttribute("role", "button");
     item.setAttribute("tabindex", "0");
     item.onclick = () => abrirDetalle(c);
-    item.onkeydown = (e) => { if (e.key === "Enter") abrirDetalle(c); };
     item.innerHTML = `
       <img src="${esc(c.imagenThumb)}" alt="" style="width:32px; height:44px; border-radius:4px; object-fit:cover;">
       <div style="flex:1; min-width:0;">
@@ -823,6 +841,8 @@ document.addEventListener("DOMContentLoaded", () => {
 window.addEventListener("keydown", (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
     e.preventDefault();
+    closeModal();
+    if (escanerAbierto()) detenerEscaner();   // con la cámara abierta el buscador no se ve
     switchTab("scanner");
     const input = document.getElementById("search-input");
     if (input) {

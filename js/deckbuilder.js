@@ -490,7 +490,7 @@ function exportCurrentDeck() {
   if (jefes.length) txt += `COMMANDER\n${jefes.map(e => `${e.qty} ${e.card.nombre}\n`).join("")}\nDECK\n`;
   currentDeck.filter(e => !jefes.includes(e)).forEach(e => txt += `${e.qty} ${e.card.nombre}\n`);
   document.getElementById("modal-export-content").value = txt;
-  document.getElementById("modal-overlay").classList.add("active");
+  abrirModal("modal-overlay", "modal-export-content");
 }
 
 function copyExport() {
