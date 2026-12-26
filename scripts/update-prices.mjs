@@ -98,7 +98,7 @@ async function main() {
   if (priced.size === 0) throw new Error("No se obtuvo ningún precio; no se escribe nada.");
 
   // 3. Foto de hoy en price_history
-  const history = [...priced.values()].filter(c => c.precio != null).map(c => ({
+  const history = [...priced.values()].filter(c => c.precio != null || c.precioFoil != null).map(c => ({
     card_id: c.id, game: c.tipo, day: today,
     eur: c.moneda === "eur" ? c.precio : null, usd: c.moneda === "usd" ? c.precio : null,
     eur_foil: c.moneda === "eur" ? c.precioFoil : null, usd_foil: c.moneda === "usd" ? c.precioFoil : null,
@@ -111,30 +111,36 @@ async function main() {
 
   // 4. Tendencia de Magic a partir del histórico propio (últimos 40 días)
   const since = new Date(Date.now() - 40 * 86400e3).toISOString().slice(0, 10);
-  const magicTrend = new Map();
+  const magicTrend = new Map();       // id → { base, foil }
   for (const group of chunk(magic.filter(c => priced.has(c.id)), 40)) {
     const ids = group.map(c => c.id).join(",");
-    const hist = await sbAll(`/price_history?select=card_id,day,eur,usd&card_id=in.(${ids})&day=gte.${since}&order=day`);
+    const hist = await sbAll(`/price_history?select=card_id,day,eur,usd,eur_foil,usd_foil&card_id=in.(${ids})&day=gte.${since}&order=day`);
     const byCard = new Map();
     hist.forEach(h => { (byCard.get(h.card_id) || byCard.set(h.card_id, []).get(h.card_id)).push(h); });
     group.forEach(c => {
       const key = priced.get(c.id).moneda === "usd" ? "usd" : "eur";
-      const pts = (byCard.get(c.id) || []).filter(h => h[key] != null).map(h => ({ day: h.day, v: Number(h[key]) }));
-      const t = trendFromHistory(pts);
-      if (t && (t.d7 != null || t.d30 != null)) magicTrend.set(c.id, t);
+      const tendencia = (k) => {
+        const t = trendFromHistory((byCard.get(c.id) || []).filter(h => h[k] != null).map(h => ({ day: h.day, v: Number(h[k]) })));
+        return t && (t.d7 != null || t.d30 != null) ? t : null;
+      };
+      magicTrend.set(c.id, { base: tendencia(key), foil: tendencia(key + "_foil") });
     });
   }
 
   // 5. Refresca los precios guardados (colección y seguimiento) y calcula el valor por dueño
   const fx = await getFx();
   console.log(fx ? `Tipo de cambio USD→EUR: ${fx}` : "Sin tipo de cambio: eur_all solo se guardará si no hay cartas en dólares.");
-  const mergeCard = (r, p) => ({
+  const mergeCard = (r, p) => {
+    const magicT = r.card.tipo === "magic" ? magicTrend.get(r.card?.id ?? r.card_id) : null;
+    return {
     ...r.card, precio: p.precio, precioFoil: p.precioFoil, moneda: p.moneda, fuente: p.fuente,
     actualizado: p.actualizado, consultado: p.consultado, preciosCargados: true,
-    variantPrices: p.variantPrices, variantTrends: p.variantTrends,
+    variantPrices: p.variantPrices, variantTrends: magicT ? { normal: magicT.base, holo: magicT.foil } : p.variantTrends,
+    ...Object.fromEntries(["variants", "legal", "colorIdentity", "maxCopias", "comandante", "companero"].filter(k => p[k] !== undefined).map(k => [k, p[k]])), marketLowFoil: p.marketLowFoil ?? null,
     marketLow: p.marketLow ?? null, marketMid: p.marketMid ?? null, marketHigh: p.marketHigh ?? null,
-    tendencia: r.card.tipo === "magic" ? (magicTrend.get(r.card?.id ?? r.card_id) ?? null) : p.tendencia
-  });
+    tendencia: r.card.tipo === "magic" ? (magicT?.base ?? null) : p.tendencia
+    };
+  };
   const merged = new Map();            // owner|card_id → carta actualizada (para el total)
   let patched = 0, patchedWatch = 0;
   await runPool(rows, 5, async (r) => {

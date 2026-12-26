@@ -27,7 +27,7 @@ export function cargarApp(responder = () => undefined, guardado = {}) {
   const peticiones = [];
   const ctx = {
     console: { ...console, warn() {}, error() {} }, URL, URLSearchParams, AbortController, Intl, setTimeout, clearTimeout,
-    navigator: {}, location: { search: "?demo", hash: "", pathname: "/" }, history: { replaceState() {} },
+    CSS: { escape: s => s }, navigator: {}, location: { search: "?demo", hash: "", pathname: "/" }, history: { replaceState() {} },
     confirm: () => true, addEventListener() {}, scrollTo() {},
     localStorage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => { store.set(k, String(v)); }, removeItem: k => { store.delete(k); } },
     document: {

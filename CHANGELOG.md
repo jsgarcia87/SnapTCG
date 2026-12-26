@@ -4,6 +4,40 @@ Todos los cambios notables de este proyecto se documentan en este archivo según
 
 ---
 
+## [3.18.0] - 2026-12-26
+
+### Precios
+- **Gráfica por acabado**: la gráfica, la tendencia y el mínimo de una carta foil o reverse ya son los suyos, no los de la normal. También en Inicio, alertas y en la tarea diaria.
+- **Holo y reverse de Pokémon** ya no comparten precio. El «-holo» de Cardmarket es el de la reverse; la holo usa el precio principal si la carta no existe en normal. Si existe en normal, holo y reverse, la holo sale sin precio porque la fuente no la distingue. Las cartas guardadas se corrigen solas.
+- **Ordenar por precio** funciona en Pokémon: la lista se reordena cuando terminan de llegar los precios. Las cartas sin precio van al final.
+- La app y el README dejan de prometer «tiempo real»: los precios de la colección se actualizan una vez al día.
+
+### Mazos
+- La barra solo se pone verde si el mazo cumple las reglas comprobadas, y debajo aparece qué falla: total, copias, legalidad, Pokémon Básico, comandante e identidad de color. Lo que no se puede confirmar se avisa en ámbar.
+- **Commander**: se elige el comandante con el botón del trofeo.
+- **Magic Estándar** admite más de 60 cartas.
+- Un mazo ya no mezcla Pokémon y Magic.
+- El valor de los mazos guardados se calcula desde sus cartas: con precios en dólares ya no sale 0 €.
+
+### Escáner
+- **Escaneo en serie**: la cámara sigue abierta. Si reconoce la edición, apunta la carta en «Escaneadas hoy» y pasa a la siguiente; si hay dudas, espera a que elijas. El total de la sesión cuenta todas las cartas, no solo las últimas.
+- Cambiar de pestaña mientras la cámara arranca ya no la deja encendida.
+
+### Búsqueda
+- Sin conexión se avisa de la conexión, en vez de decir que la carta no existe.
+- Una búsqueda lenta ya no pisa a la siguiente.
+- **Magic**: se buscan los nombres impresos en otros idiomas (`lang:any`) y se muestran sus ediciones en ese idioma y en inglés.
+
+### Interfaz
+- La cabecera de escritorio ya no se sale por abajo.
+- En móvil, los botones de buscar y cámara miden al menos 44 px y el filtro de idioma «Todos» vuelve a estar a la vista.
+- Los botones «Todos», «30 días» y «7 días» del Inicio cambian la gráfica y la variación.
+
+### Nube
+- Colección, costes, mazos y seguimiento se leen enteros aunque pasen de 1.000 filas.
+
+---
+
 ## [3.17.0] - 2026-12-25
 
 ### Corregido

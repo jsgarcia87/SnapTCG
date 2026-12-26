@@ -100,11 +100,26 @@ function loadLocalCollection() {
   } catch { return []; }
 }
 
+/**
+ * Lee todas las filas de una consulta. Supabase devuelve como mucho 1.000 por petición y no avisa de que faltan.
+ * @param {(desde:number, hasta:number)=>PromiseLike} pagina consulta con `.order()` y `.range(desde, hasta)`
+ */
+async function selectAll(pagina, tam = 1000) {
+  const out = [];
+  for (;;) {
+    const { data, error } = await pagina(out.length, out.length + tam - 1);
+    if (error) return { data: null, error };
+    out.push(...data);
+    if (data.length < tam) return { data: out, error: null };
+  }
+}
+
 async function loadCollection() {
   if (!cloudReady()) { collection = loadLocalCollection(); return; }
   const owner = collectionOwner();
   if (!owner) { collection = []; return; }
-  const { data, error } = await sbClient.from("collection").select("card_id,card,qty").eq("owner", owner);
+  const { data, error } = await selectAll((a, b) =>
+    sbClient.from("collection").select("card_id,card,qty").eq("owner", owner).order("card_id").range(a, b));
   if (error) { console.error(error); showDeckToast("Error al cargar la colección", "warn"); collection = []; return; }
   collection = data.map(r => ({ key: r.card_id, card: repararDesdeClave(r.card, r.card_id), qty: r.qty }));
   await migrateLegacyKeys();
@@ -118,7 +133,8 @@ const publicCard = (card) => { const { coste, ...rest } = card; return rest; };
 
 async function loadCosts() {
   if (!sbSession) return;   // solo el dueño ve sus costes
-  const { data, error } = await sbClient.from("collection_cost").select("card_id,coste").eq("owner", sbSession.user.id);
+  const { data, error } = await selectAll((a, b) =>
+    sbClient.from("collection_cost").select("card_id,coste").eq("owner", sbSession.user.id).order("card_id").range(a, b));
   if (error) { console.error(error); return; }
   const byKey = new Map(data.map(r => [r.card_id, Number(r.coste)]));
   collection.forEach(e => { if (byKey.has(e.key)) e.card.coste = byKey.get(e.key); });
@@ -233,8 +249,10 @@ async function persistAllCollection() {
   const rows = collection.map(e => ({
     owner, card_id: e.key, game: e.card.tipo, qty: e.qty, card: publicCard(e.card), updated_at: new Date().toISOString()
   }));
-  const { error } = await sbClient.from("collection").upsert(rows, { onConflict: "owner,card_id" });
-  if (error) { console.error(error); showDeckToast("Error al guardar en la nube", "warn"); }
+  for (let i = 0; i < rows.length; i += 500) {
+    const { error } = await sbClient.from("collection").upsert(rows.slice(i, i + 500), { onConflict: "owner,card_id" });
+    if (error) { console.error(error); showDeckToast("Error al guardar en la nube", "warn"); return; }
+  }
 }
 
 let refreshingCollection = false;
@@ -272,13 +290,15 @@ async function addCurrentCardToCollection() {
 
 const sinceDay = (days) => new Date(Date.now() - days * 86400e3).toISOString().slice(0, 10);
 
-/** Serie diaria [{day, v}] de una carta (nube: price_history; demo: snapshots locales). */
+/** Serie diaria [{day, v}] del acabado elegido de una carta (nube: price_history; demo: snapshots locales). */
 async function loadCardHistory(card, days = 365) {
   if (!cloudReady()) return localCardHistory(card, days);
-  const { data, error } = await sbClient.from("price_history").select("day,eur,usd")
+  const col = columnaPrecio(card);
+  if (!col) return [];
+  const { data, error } = await sbClient.from("price_history").select("day,eur,usd,eur_foil,usd_foil")
     .eq("card_id", card.id).gte("day", sinceDay(days)).order("day");
   if (error) throw error;
-  const key = card.moneda === "usd" ? "usd" : "eur";
+  const key = (card.moneda === "usd" ? "usd" : "eur") + (col === "foil" ? "_foil" : "");
   return data.filter(r => r[key] != null).map(r => ({ day: r.day, v: Number(r[key]) }));
 }
 
@@ -385,7 +405,7 @@ function rowToDeck(r) {
 
 /** Mismo nombre, formato y cartas (sin mirar precios ni fechas). */
 function sameDeck(a, b) {
-  const firma = (d) => JSON.stringify([d.nombre, d.juego, d.formato || "standard", (d.cards || []).map(e => `${e.card.id}x${e.qty}`).sort()]);
+  const firma = (d) => JSON.stringify([d.nombre, d.juego, d.formato || "standard", (d.cards || []).map(e => `${e.card.id}x${e.qty}${e.commander ? "c" : ""}`).sort()]);
   return firma(a) === firma(b);
 }
 
@@ -433,7 +453,7 @@ async function syncDecks() {
     localStorage.setItem(DECK_DELETES_KEY, JSON.stringify(readJSON(DECK_DELETES_KEY, []).filter(x => x !== id)));
   }
 
-  const { data, error } = await table().select("*").eq("owner", owner);
+  const { data, error } = await selectAll((a, b) => table().select("*").eq("owner", owner).order("deck_id").range(a, b));
   if (error) throw error;
   const { decks, conflicts } = mergeDecks(allDecks, data.map(rowToDeck), readJSON(DECK_DELETES_KEY, []), (i) => newDeckId() + i);
   // Si el mazo abierto en el editor es el mismo que hay en la nube, se edita ya sobre esa versión
@@ -517,7 +537,7 @@ function renderCollection() {
   const total = collection.reduce((s, e) => s + e.qty, 0);
   const value = sumValue(collection);
   const pnl = sumPnL(collection);
-  const holosCount = collection.filter(e => e.card.selectedVariant === "holo" || e.card.selectedVariant === "reverse" || e.card.variants?.holo).reduce((s, e) => s + e.qty, 0);
+  const holosCount = collection.filter(e => e.card.selectedVariant === "holo" || e.card.selectedVariant === "reverse").reduce((s, e) => s + e.qty, 0);
   const langsCount = new Set(collection.map(e => (e.card.lang || "en").toLowerCase())).size;
 
   const fechas = collection.map(e => priceDate(e.card)).filter(Boolean).map(f => new Date(f).getTime()).filter(t => !isNaN(t));
@@ -652,7 +672,7 @@ function renderCollection() {
         const c = e.card;
         const variant = c.selectedVariant || "normal";
         const cond = c.condition || "NM";
-        const isHolo = variant === "holo" || (c.precioFoil != null && c.precioFoil > 0);
+        const isHolo = variant === "holo";
         const isReverse = variant === "reverse";
         const langBadge = typeof formatLanguageBadge === "function" ? formatLanguageBadge(c.lang) : (c.lang || "en").toUpperCase();
         const langName = typeof formatLanguageName === "function" ? formatLanguageName(c.lang) : (c.lang || "en").toUpperCase();
