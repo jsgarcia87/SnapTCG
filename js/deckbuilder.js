@@ -10,7 +10,7 @@ const DECK_RULES = {
     standard: { min: 60, max: 60, maxCopies: 4, label: "Pokémon Standard", icon: HEROICONS.bolt }
   },
   magic: {
-    standard:  { min: 60, max: 60, maxCopies: 4, label: "Magic Standard", icon: HEROICONS.rectangleStack },
+    standard:  { min: 60, max: null, maxCopies: 4, label: "Magic Standard", icon: HEROICONS.rectangleStack },
     commander: { min: 100, max: 100, maxCopies: 1, label: "Magic Commander", icon: HEROICONS.trophy }
   }
 };
@@ -24,6 +24,8 @@ let allDecks = [];
 let editingDeckId = null;     // id (no posición) del mazo abierto: borrar otro mazo no lo desplaza
 let editingDeckBase = null;   // versión de la nube sobre la que se está editando (ver syncDecks en cloud.js)
 let currentFormat = "standard";
+let deckGame = null;          // juego del mazo abierto: lo fija su primera carta, no el selector de búsqueda
+const GAME_NAMES = { pokemon: "Pokémon", magic: "Magic" };
 
 function saveDecks() {
   localStorage.setItem("snaptcg_decks", JSON.stringify(allDecks));
@@ -54,10 +56,82 @@ function isUnlimited(card, juego) {
   return false;
 }
 
-function getRules() { 
-  const rules = DECK_RULES[juegoActual][currentFormat] || DECK_RULES[juegoActual]["standard"];
-  return rules;
+/** Juego del mazo abierto; con el mazo vacío, el que esté elegido en la app. */
+function juegoDelMazo() {
+  if (!currentDeck.length) return juegoActual;
+  return deckGame || currentDeck[0].card.tipo || juegoActual;
 }
+
+function rulesOf(juego, formato) { return DECK_RULES[juego][formato] || DECK_RULES[juego].standard; }
+function getRules() { return rulesOf(juegoDelMazo(), currentFormat); }
+
+/** «42 / 60 cartas», o «72 cartas (mínimo 60)» si el formato no tiene máximo. */
+function deckCountText(total, rules) {
+  return rules.max || total < rules.min ? `${total} / ${rules.max || rules.min} cartas` : `${total} cartas (mínimo ${rules.min})`;
+}
+
+const nombreRegla = (card) => (card.nombre || "").trim().toLowerCase();
+const LEGAL_CADUCA = 30 * 86400e3;   // las rotaciones cambian la legalidad: un dato más viejo no se da por bueno
+
+/**
+ * Comprueba un mazo contra las reglas de su formato.
+ * @returns {{errores:string[], avisos:string[], sinDatos:number}} errores: incumple una regla; avisos: hay que mirarlo a mano;
+ *          sinDatos: cartas cuya legalidad no se conoce
+ */
+function checkDeck(cards, juego, formato) {
+  const rules = rulesOf(juego, formato);
+  const errores = [], avisos = [];
+  let sinDatos = 0;
+  const total = cards.reduce((s, e) => s + e.qty, 0);
+  if (total < rules.min) errores.push(`Faltan ${rules.min - total} carta(s) para llegar a ${rules.min}.`);
+  if (rules.max && total > rules.max) errores.push(`Sobran ${total - rules.max} carta(s): el máximo es ${rules.max}.`);
+
+  const ajenas = cards.filter(e => e.card.tipo && e.card.tipo !== juego);
+  if (ajenas.length) errores.push(`Hay cartas de otro juego: ${ajenas.map(e => e.card.nombre).join(", ")}.`);
+  const propias = cards.filter(e => !ajenas.includes(e));
+
+  const copias = new Map();
+  propias.filter(e => !isUnlimited(e.card, juego)).forEach(({ card, qty }) => {
+    const c = copias.get(nombreRegla(card)) || { nombre: card.nombre, qty: 0, max: card.maxCopias ?? rules.maxCopies };
+    c.qty += qty;
+    copias.set(nombreRegla(card), c);
+  });
+  copias.forEach(c => { if (c.qty > c.max) errores.push(`${c.nombre}: ${c.qty} copias, el máximo es ${c.max}.`); });
+
+  // Legalidad. En Magic es por carta; en Pokémon el dato es de esa edición y una reimpresión reciente la hace válida
+  propias.forEach(({ card, qty }) => {
+    if (juego === "pokemon" && isUnlimited(card, juego)) return;
+    const estado = card.legal?.[formato];
+    const reciente = card.consultado && Date.now() - new Date(card.consultado).getTime() < LEGAL_CADUCA;
+    if (estado == null || !reciente) { sinDatos += qty; return; }
+    if (juego === "pokemon") {
+      if (estado === false) avisos.push(`${card.nombre} (${card.set || "edición desconocida"}): esta edición está fuera de Estándar. Solo vale si la carta se ha reimpreso en una edición actual.`);
+    } else if (estado === "banned") errores.push(`${card.nombre} está prohibida en ${rules.label}.`);
+    else if (estado === "not_legal") errores.push(`${card.nombre} no es legal en ${rules.label}.`);
+    else if (estado === "restricted" && qty > 1) errores.push(`${card.nombre} está restringida a 1 copia.`);
+  });
+
+  if (juego === "pokemon" && total >= rules.min && propias.every(e => e.card.supertype)
+      && !propias.some(e => /^pok[eé]mon/i.test(e.card.supertype) && (e.card.subtypes || []).includes("Basic")))
+    errores.push("No tiene ningún Pokémon Básico.");
+
+  if (formato === "commander" && juego === "magic") {
+    const jefes = propias.filter(e => e.commander).map(e => e.card);
+    if (!jefes.length) errores.push("Elige tu comandante con el botón del trofeo.");
+    jefes.filter(c => c.comandante === false).forEach(c => errores.push(`${c.nombre} no puede ser comandante.`));
+    if (jefes.length === 1 && /Background/.test(jefes[0].typeLine || "")) errores.push(`${jefes[0].nombre} solo puede acompañar a otro comandante.`);
+    if (jefes.length > 2 || (jefes.length === 2 && jefes.some(c => c.companero === false))) errores.push("Esos comandantes no pueden ir juntos.");
+    if (jefes.length && jefes.every(c => c.colorIdentity)) {
+      const identidad = new Set(jefes.flatMap(c => c.colorIdentity));
+      const fuera = propias.filter(e => (e.card.colorIdentity || []).some(c => !identidad.has(c)));
+      if (fuera.length) errores.push(`Fuera de la identidad de color del comandante: ${fuera.map(e => e.card.nombre).join(", ")}.`);
+    }
+  }
+  return { errores, avisos, sinDatos };
+}
+
+/** Valor de un mazo guardado, calculado desde sus cartas (el campo `value` antiguo contaba 0 € si los precios eran en dólares). */
+function deckValueText(deck) { return formatValue(sumValue(deck.cards || [])); }
 
 function totalCards() { return currentDeck.reduce((s, e) => s + e.qty, 0); }
 
@@ -68,28 +142,33 @@ function updateFormat() {
 }
 
 function addCardToDeck(card, juego) {
-  const rules = getRules();
+  const juegoMazo = currentDeck.length ? juegoDelMazo() : card.tipo || juego;
+  if (card.tipo && card.tipo !== juegoMazo) {
+    showDeckToast(`Este mazo es de ${GAME_NAMES[juegoMazo]}: crea uno nuevo para cartas de ${GAME_NAMES[card.tipo]}`, "warn");
+    return;
+  }
+  juego = juegoMazo;
+  const rules = rulesOf(juego, currentFormat);
   const total = totalCards();
   
-  if (total >= rules.max) {
+  if (rules.max && total >= rules.max) {
     showDeckToast(`Mazo lleno (${rules.max})`, "warn");
     return;
   }
   
   if (!isUnlimited(card, juego)) {
     // La regla de copias es por nombre: distintas impresiones de la misma carta cuentan juntas
-    const nombre = (card.nombre || "").trim().toLowerCase();
-    const copias = currentDeck.filter(e => (e.card.nombre || "").trim().toLowerCase() === nombre)
-      .reduce((n, e) => n + e.qty, 0);
-    if (copias >= rules.maxCopies) {
-      showDeckToast(`Máximo ${rules.maxCopies} copia(s) en ${rules.label}`, "warn");
+    const copias = currentDeck.filter(e => nombreRegla(e.card) === nombreRegla(card)).reduce((n, e) => n + e.qty, 0);
+    const maximo = card.maxCopias ?? rules.maxCopies;
+    if (copias >= maximo) {
+      showDeckToast(`Máximo ${maximo} copia(s) en ${rules.label}`, "warn");
       return;
     }
   }
 
   const idx = currentDeck.findIndex(e => e.card.id === card.id);
   if (idx > -1) { currentDeck[idx].qty++; }
-  else { currentDeck.push({ card: { ...card }, qty: 1 }); }   // copia: la ficha abierta puede seguir cambiando
+  else { currentDeck.push({ card: { ...card }, qty: 1 }); deckGame = juego; }   // copia: la ficha abierta puede seguir cambiando
 
   renderDeckList();
   renderDeckStats();
@@ -107,6 +186,44 @@ function removeCardFromDeck(cardId, all = false) {
   renderDeckStats();
 }
 
+/** Marca o desmarca una carta como comandante (dos solo si ambas admiten compañero). */
+function toggleCommander(cardId) {
+  const e = currentDeck.find(x => x.card.id === cardId);
+  if (!e) return;
+  if (e.commander) delete e.commander;
+  else {
+    const otros = currentDeck.filter(x => x.commander);
+    if (!(otros.length === 1 && otros[0].card.companero && e.card.companero)) otros.forEach(x => delete x.commander);
+    e.commander = true;
+  }
+  renderDeckList();
+  renderDeckStats();
+}
+
+/** Selector de juego del editor: un mazo con cartas no cambia de juego. */
+function setDeckGame(juego) {
+  if (currentDeck.length && juego !== juegoDelMazo()) {
+    showDeckToast(`Este mazo es de ${GAME_NAMES[juegoDelMazo()]}: pulsa «Nuevo» para empezar uno de ${GAME_NAMES[juego]}`, "warn");
+    return;
+  }
+  setGame(juego);
+  syncFormatSelector();
+  renderDeckList();
+  renderDeckStats();
+}
+
+/** Commander solo existe en Magic. */
+function syncFormatSelector() {
+  const sel = document.getElementById("deck-format-selector");
+  const opt = sel.querySelector('option[value="commander"]');
+  const magic = juegoDelMazo() === "magic";
+  opt.disabled = !magic;
+  opt.style.display = magic ? "block" : "none";
+  if (!magic && currentFormat === "commander") { currentFormat = "standard"; sel.value = "standard"; }
+  const estandar = sel.querySelector('option[value="standard"]');
+  estandar.textContent = magic ? "Formato: Estándar (mínimo 60 cartas)" : "Formato: Estándar (60 cartas)";
+}
+
 function renderDeckStats() {
   const rules = getRules();
   const total = totalCards();
@@ -116,16 +233,26 @@ function renderDeckStats() {
   document.getElementById("deck-stat-uniq").textContent = currentDeck.length;
   document.getElementById("deck-stat-value").textContent = formatValue(value);
 
-  const pct = Math.min(100, (total / rules.max) * 100);
+  const pct = Math.min(100, (total / (rules.max || rules.min)) * 100);
+  const { errores, avisos, sinDatos } = checkDeck(currentDeck, juegoDelMazo(), currentFormat);
+  const completo = total >= rules.min;
   const fill = document.getElementById("deck-progress-fill");
   fill.style.width = pct + "%";
   
-  // Color dinámico según validez
-  if (total === rules.max) fill.style.background = "#4ade80"; // Verde: Legal
-  else if (total > rules.max) fill.style.background = "#f87171"; // Rojo: Ilegal
-  else fill.style.background = "var(--accent-color)";
+  // Verde solo si cumple todas las reglas comprobadas; ámbar si queda algo por confirmar
+  if (!completo) fill.style.background = "var(--accent-color)";
+  else if (errores.length) fill.style.background = "#f87171";
+  else if (avisos.length || sinDatos) fill.style.background = "#f5c842";
+  else fill.style.background = "#4ade80";
 
-  document.getElementById("deck-progress-label").textContent = `${total} / ${rules.max} cartas`;
+  document.getElementById("deck-problems").innerHTML = !total ? "" : [
+    ...errores.map(t => `<li class="dp-error">${esc(t)}</li>`),
+    ...avisos.map(t => `<li class="dp-warn">${esc(t)}</li>`),
+    sinDatos ? `<li class="dp-warn">No se sabe si ${sinDatos} carta(s) son legales. <button type="button" class="link-btn" onclick="refreshDeckPrices()">Comprobar ahora</button></li>` : "",
+    !errores.length && !avisos.length && !sinDatos ? `<li class="dp-ok">Cumple las reglas de ${esc(rules.label)}.</li>` : ""
+  ].join("");
+
+  document.getElementById("deck-progress-label").textContent = deckCountText(total, rules);
   document.getElementById("deck-format-badge").textContent = rules.label;
   
   renderDeckMetrics();
@@ -142,7 +269,7 @@ function renderDeckMetrics() {
   metricsContainer.style.display = "grid";
   let html = "";
   
-  if (juegoActual === "pokemon") {
+  if (juegoDelMazo() === "pokemon") {
     let pkm = 0, tra = 0, ene = 0;
     currentDeck.forEach(e => {
       const type = (e.card.supertype || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
@@ -182,7 +309,9 @@ function renderDeckList() {
   }
 
   // Ordenar: Criaturas/Pokémon primero
+  const conComandante = currentFormat === "commander" && juegoDelMazo() === "magic";
   const sorted = [...currentDeck].sort((a, b) => {
+    if (conComandante && !!a.commander !== !!b.commander) return a.commander ? -1 : 1;
     const typeA = (a.card.supertype || a.card.typeLine || "");
     const typeB = (b.card.supertype || b.card.typeLine || "");
     return typeA.localeCompare(typeB);
@@ -195,12 +324,14 @@ function renderDeckList() {
       <img src="${esc(entry.card.imagenThumb)}" alt="">
       <div class="dcr-info">
         <p class="dcr-name">${esc(entry.card.nombre)}</p>
-        <p class="dcr-set">${esc(entry.card.set)}</p>
+        <p class="dcr-set">${conComandante && entry.commander ? "Comandante · " : ""}${esc(entry.card.set)}</p>
       </div>
       <div class="dcr-controls">
+        ${conComandante && (entry.commander || entry.card.comandante !== false) ? `<button class="dcr-btn dcr-commander ${entry.commander ? "active" : ""}" onclick="toggleCommander('${esc(entry.card.id)}')"
+          aria-pressed="${!!entry.commander}" aria-label="Comandante" title="Usar como comandante">${HEROICONS.trophy}</button>` : ""}
         <button class="dcr-btn remove" onclick="removeCardFromDeck('${esc(entry.card.id)}')" aria-label="Quitar una copia">−</button>
         <span class="dcr-qty">${entry.qty}</span>
-        <button class="dcr-btn" onclick="addCardToDeck(currentDeck.find(e=>e.card.id==='${esc(entry.card.id)}').card, juegoActual)" aria-label="Añadir una copia">+</button>
+        <button class="dcr-btn" onclick="addCardToDeck(currentDeck.find(e=>e.card.id==='${esc(entry.card.id)}').card, juegoDelMazo())" aria-label="Añadir una copia">+</button>
       </div>
     `;
     container.appendChild(row);
@@ -214,9 +345,9 @@ function saveDeck() {
   const idx = allDecks.findIndex(d => d.id === editingDeckId);
   const deck = {
     id: idx > -1 ? editingDeckId : newDeckId(),
-    nombre, juego: juegoActual, formato: currentFormat, cards: currentDeck.map(e => ({ ...e })),
+    nombre, juego: juegoDelMazo(), formato: currentFormat, cards: currentDeck.map(e => ({ ...e })),
     total: totalCards(),
-    value: sumValue(currentDeck).eur.toFixed(2),
+    value: (totalEur(sumValue(currentDeck)) ?? sumValue(currentDeck).eur).toFixed(2),
     date: new Date().toLocaleDateString(),
     updatedAt: Date.now(),
     syncedAt: idx > -1 ? editingDeckBase : null
@@ -252,7 +383,7 @@ function renderDeckLibrary() {
       <div class="sdi-icon">${rules.icon}</div>
       <div class="sdi-info">
         <p class="sdi-name">${esc(deck.nombre)}</p>
-        <p class="sdi-meta">${deck.total} cartas • ${esc(deck.value)}€ • ${rules.label}</p>
+        <p class="sdi-meta">${deck.total} cartas • ${esc(deckValueText(deck))} • ${rules.label}</p>
       </div>
       <div class="sdi-actions">
         <button class="sdi-btn danger" onclick="event.stopPropagation(); deleteDeck(${idx})" aria-label="Borrar mazo">${HEROICONS.trash}</button>
@@ -265,6 +396,7 @@ function renderDeckLibrary() {
 function loadDeck(idx) {
   const deck = allDecks[idx];
   currentDeck = deck.cards.map(e => ({ ...e }));   // copia: editar no debe tocar el mazo guardado
+  deckGame = deck.juego;
   editingDeckId = deck.id;
   editingDeckBase = deck.syncedAt ?? null;
   currentFormat = deck.formato || "standard";
@@ -291,6 +423,7 @@ function deleteDeck(idx) {
 
 function newDeck() {
   currentDeck = [];
+  deckGame = null;
   editingDeckId = null;
   editingDeckBase = null;
   document.getElementById("deck-name-input").value = "";
@@ -309,20 +442,7 @@ function showDeckTab(tab) {
   document.getElementById('deck-tab-analysis').classList.toggle('active', isAnalysis);
   document.getElementById('deck-tab-library').classList.toggle('active', isLibrary);
   
-  // Solo mostrar Commander si es Magic
-  const fmtSelector = document.getElementById("deck-format-selector");
-  const commanderOpt = fmtSelector.querySelector('option[value="commander"]');
-  if (juegoActual === "magic") {
-    commanderOpt.disabled = false;
-    commanderOpt.style.display = "block";
-  } else {
-    commanderOpt.disabled = true;
-    commanderOpt.style.display = "none";
-    if (currentFormat === "commander") {
-      currentFormat = "standard";
-      fmtSelector.value = "standard";
-    }
-  }
+  syncFormatSelector();
   
   if (isLibrary) renderDeckLibrary();
   if (isAnalysis) renderDeckAnalysis();
@@ -357,7 +477,7 @@ document.head.appendChild(style);
 
 function addCurrentCardToDeck() {
   if (window._currentCard) {
-    addCardToDeck(window._currentCard, juegoActual);
+    addCardToDeck(window._currentCard, window._currentCard.tipo || juegoActual);
     pintarPoseidaModal(window._currentCard);
   }
 }
@@ -366,7 +486,9 @@ function exportCurrentDeck() {
   if (currentDeck.length === 0) return;
   let txt = `DECK: ${document.getElementById("deck-name-input").value || "Nuevo Mazo"}\n`;
   txt += `FORMAT: ${getRules().label}\n\n`;
-  currentDeck.forEach(e => txt += `${e.qty} ${e.card.nombre}\n`);
+  const jefes = currentFormat === "commander" ? currentDeck.filter(e => e.commander) : [];
+  if (jefes.length) txt += `COMMANDER\n${jefes.map(e => `${e.qty} ${e.card.nombre}\n`).join("")}\nDECK\n`;
+  currentDeck.filter(e => !jefes.includes(e)).forEach(e => txt += `${e.qty} ${e.card.nombre}\n`);
   document.getElementById("modal-export-content").value = txt;
   document.getElementById("modal-overlay").classList.add("active");
 }

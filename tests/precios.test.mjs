@@ -1,0 +1,49 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { cargarApp } from "./cargar-app.mjs";
+
+const cardmarket = { avg: 0.07, trend: 0.07, avg1: 0.08, avg7: 0.07, avg30: 0.07, "avg-holo": 0.25, "avg1-holo": 0.24, "avg7-holo": 0.13, "avg30-holo": 0.13, updated: "2026-12-25" };
+const pokemon = (variants) => ({ id: "x-1", nombre: "X", tipo: "pokemon", variants });
+const precios = `applyPokemonPricing(c, { cardmarket: cm }); return ["normal", "holo", "reverse"].map(v => getCardActivePrice(c, v))`;
+
+test("Pokémon: holo y reverse no comparten precio", async () => {
+  const app = cargarApp();
+  const de = v => app.run(precios, { c: pokemon(v), cm: cardmarket });
+  assert.deepEqual((await de({ normal: false, holo: true, reverse: true })).slice(1), [0.07, 0.25], "rara holo: el precio base es el de la holo");
+  assert.deepEqual(await de({ normal: true, holo: false, reverse: true }), [0.07, null, 0.25], "sin acabado holo no hay precio holo");
+  assert.equal((await de({ normal: true, holo: true, reverse: true }))[1], null, "si la fuente no distingue la holo, no se inventa");
+});
+
+test("Pokémon: una carta guardada con el precio antiguo compartido se corrige sin refrescarla", async () => {
+  const app = cargarApp();
+  const c = { ...pokemon({ normal: false, holo: true, reverse: true }), moneda: "eur", precio: 0.07, precioFoil: 0.25, variantPrices: { normal: 0.07, holo: 0.25, reverse: 0.25 } };
+  assert.deepEqual(await app.run(`return [getCardActivePrice(c, "holo"), getCardActivePrice(c, "reverse")]`, { c }), [0.07, 0.25]);
+});
+
+test("la gráfica usa el histórico del acabado elegido (local)", async () => {
+  const hoy = new Date().toISOString().slice(0, 10);
+  const app = cargarApp(undefined, { snaptcg_history_v1: { m: [["2026-01-01", 9, "eur"], [hoy, 1, "eur", 40]] } });
+  const c = v => ({ id: "m", tipo: "magic", moneda: "eur", variants: { normal: true, holo: true }, selectedVariant: v });
+  assert.deepEqual(await app.run("return localCardHistory(c, 5)", { c: c("holo") }), [{ day: hoy, v: 40 }]);
+  assert.deepEqual(await app.run("return localCardHistory(c, 5)", { c: c("normal") }), [{ day: hoy, v: 1 }]);
+  assert.deepEqual(await app.run("return localCardHistory(c, 9999)", { c: c("holo") }), [{ day: hoy, v: 40 }], "las filas antiguas no tienen foil");
+});
+
+test("la gráfica usa el histórico del acabado elegido (nube)", async () => {
+  const app = cargarApp();
+  app.ctx.location.search = "";
+  const filas = [{ day: "2026-12-01", eur: "1", usd: null, eur_foil: "40", usd_foil: null }, { day: "2026-12-02", eur: "2", usd: null, eur_foil: null, usd_foil: null }];
+  const q = { select: () => q, eq: () => q, gte: () => q, order: async () => ({ data: filas, error: null }) };
+  const serie = v => app.run("sbClient = cliente; return (await loadCardHistory(c)).map(p => p.v)", {
+    cliente: { from: () => q }, c: { id: "m", tipo: "magic", moneda: "eur", variants: { normal: true, holo: true }, selectedVariant: v } });
+  assert.deepEqual(await serie("holo"), [40]);
+  assert.deepEqual(await serie("normal"), [1, 2]);
+});
+
+test("el rango del Inicio cambia la gráfica y la variación", async () => {
+  const app = cargarApp();
+  const dia = n => new Date(Date.now() - n * 86400e3).toISOString().slice(0, 10);
+  const rows = [[100, 50], [31, 80], [8, 100], [1, 110], [0, 120]].map(([n, eur]) => ({ day: dia(n), eur, usd: 0, eur_all: eur }));
+  const r = await app.run(`return ["all", "30d", "7d"].map(k => { const d = homeRangeData(rows, k); return [d.pts.length, Math.round(d.pct)]; })`, { rows });
+  assert.deepEqual(r, [[5, 140], [3, 50], [2, 20]]);
+});

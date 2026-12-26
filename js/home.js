@@ -10,22 +10,52 @@ function irABuscar() { switchTab("scanner"); document.getElementById("search-inp
 function irANuevoMazo() { switchTab("deck"); newDeck(); showDeckTab("editor"); }
 function abrirMazo(idx) { switchTab("deck"); loadDeck(idx); }
 
+const HOME_RANGES = {
+  all: { dias: 365, label: "Todos", corto: "desde el inicio" },
+  "30d": { dias: 30, label: "30 días", corto: "30 d" },
+  "7d": { dias: 7, label: "7 días", corto: "7 d" }
+};
 let activeHomeRange = "all";
+let homeValueRows = [];   // histórico ya cargado: cambiar de rango no lo vuelve a pedir
 
-function setHomeRange(btn, range) {
+function setHomeRange(range) {
   activeHomeRange = range;
   document.querySelectorAll(".hw-range-pills .range-pill").forEach(b => {
-    const act = (b === btn);
+    const act = b.dataset.range === range;
     b.classList.toggle("active", act);
     b.setAttribute("aria-pressed", act);
   });
+  pintarRangoHome();
+}
+
+/** Puntos y variación del valor de la colección en un rango (pct null si aún no hay datos de esa fecha). */
+function homeRangeData(rows, range) {
+  const { all, pts } = valueSeries(rows, HOME_RANGES[range].dias);
+  const t = trendFromHistory(all);
+  const pct = range === "7d" ? t?.d7 : range === "30d" ? t?.d30 : all.length > 1 ? pctChange(all[all.length - 1].v, all[0].v) : null;
+  return { pts, pct: pct ?? null };
+}
+
+/** Pinta la variación y la gráfica del Inicio en el rango elegido. */
+function pintarRangoHome() {
+  const { corto } = HOME_RANGES[activeHomeRange];
+  const { pts, pct } = homeRangeData(homeValueRows, activeHomeRange);
+  const trend = document.getElementById("home-hero-trend");
+  if (trend) {
+    trend.hidden = pct == null;
+    trend.textContent = pct == null ? "" : `${pct >= 0 ? "+" : "−"}${Math.abs(pct).toFixed(1)}% ${corto}`;
+    trend.className = pct >= 0 ? "trend-tag-green" : "trend-tag-red";
+  }
+  const spark = document.getElementById("home-spark");
+  if (spark) spark.innerHTML = pts.length >= 2 ? sparkline(pts, { label: `Evolución del valor, ${corto}` })
+    : `<p class="mcl-footer-text">Aún no hay suficientes días guardados para la gráfica.</p>`;
 }
 
 function moversHtml() {
   const list = collection.length ? collection : [];
-  let con = list.filter(e => e.card.tendencia && e.card.tendencia.d7 != null && Math.abs(e.card.tendencia.d7) >= 1);
+  let con = list.filter(e => Math.abs(getCardActiveTrend(e.card)?.d7 ?? 0) >= 1);
   if (con.length === 0 && list.length > 0) {
-    con = [...list].sort((a, b) => (parseFloat(b.card.precio) || 0) - (parseFloat(a.card.precio) || 0)).slice(0, 3);
+    con = [...list].sort((a, b) => (getCardActivePrice(b.card) || 0) - (getCardActivePrice(a.card) || 0)).slice(0, 3);
   }
   
   if (con.length === 0) {
@@ -38,16 +68,16 @@ function moversHtml() {
   }
 
   const sorted = [...con].sort((a, b) => {
-    const tB = Math.abs(b.card.tendencia?.d7 ?? 0);   // lo que más se mueve: subidas y bajadas
-    const tA = Math.abs(a.card.tendencia?.d7 ?? 0);
+    const tB = Math.abs(getCardActiveTrend(b.card)?.d7 ?? 0);   // lo que más se mueve: subidas y bajadas
+    const tA = Math.abs(getCardActiveTrend(a.card)?.d7 ?? 0);
     return tB - tA;
   }).slice(0, 3);
 
   return sorted.map((e, idx) => {
     const num = String(idx + 1).padStart(2, "0");
-    const pct = e.card.tendencia?.d7;
-    const priceStr = formatMoney(e.card.precio, e.card.moneda) || "—";
-    const barWidth = Math.min(100, Math.max(20, (parseFloat(e.card.precio) || 10) * 1.5));
+    const precio = getCardActivePrice(e.card), pct = getCardActiveTrend(e.card)?.d7;
+    const priceStr = formatMoney(precio, e.card.moneda) || "—";
+    const barWidth = Math.min(100, Math.max(20, (precio || 10) * 1.5));
     return `
       <div class="mover-row" onclick="abrirCartaGuardada('${encKey(e.key)}')">
         <span class="mover-rank">${num}</span>
@@ -89,8 +119,8 @@ function recentCardsHtml() {
         <span class="rc-set">${esc(e.card.set || '')} · Cantidad: ${e.qty}</span>
       </div>
       <div class="rc-price">
-        <span class="rc-val">${esc(formatMoney(e.card.precio, e.card.moneda) || '—')}</span>
-        ${e.card.tendencia?.d7 != null ? trendBadge(e.card.tendencia.d7) : ''}
+        <span class="rc-val">${esc(formatMoney(getCardActivePrice(e.card), e.card.moneda) || '—')}</span>
+        ${trendBadge(getCardActiveTrend(e.card)?.d7) || ''}
       </div>
     </div>
   `).join("");
@@ -111,11 +141,11 @@ function activeDeckHtml() {
   const img2 = cards[2]?.card.imagenThumb || img0;
 
   const deckName = d.nombre;
-  const rulesMax = (DECK_RULES[d.juego] && DECK_RULES[d.juego][d.formato] ? DECK_RULES[d.juego][d.formato] : DECK_RULES[d.juego].standard).max;
+  const rules = rulesOf(d.juego, d.formato), objetivo = rules.max || rules.min;
   const deckFormat = d.formato === "commander" ? "Commander" : "Standard";
   const deckTotal = d.total;
-  const deckVal = d.value;
-  const completionPct = Math.min(100, Math.round((deckTotal / rulesMax) * 100));
+  const deckVal = deckValueText(d);
+  const completionPct = Math.min(100, Math.round((deckTotal / objetivo) * 100));
 
   return `
     <div class="active-deck-widget">
@@ -135,11 +165,11 @@ function activeDeckHtml() {
         <div class="adw-metrics">
           <div class="adw-metric-col">
             <span class="adw-lbl">Total</span>
-            <span class="adw-val">${deckTotal}/${rulesMax}</span>
+            <span class="adw-val">${deckTotal > objetivo && !rules.max ? deckTotal : `${deckTotal}/${objetivo}`}</span>
           </div>
           <div class="adw-metric-col">
             <span class="adw-lbl">Valor</span>
-            <span class="adw-val">${esc(deckVal)}€</span>
+            <span class="adw-val">${esc(deckVal)}</span>
           </div>
         </div>
         <button class="adw-cta-btn" onclick="${hasDeck ? 'abrirMazo(0)' : 'irANuevoMazo()'}">
@@ -168,7 +198,7 @@ async function renderHome() {
   const value = sumValue(collection);
   const pkmCount = collection.filter(e => e.card.tipo === "pokemon").reduce((s, e) => s + e.qty, 0);
   const mtgCount = collection.filter(e => e.card.tipo === "magic").reduce((s, e) => s + e.qty, 0);
-  const holoCount = collection.filter(e => e.card.selectedVariant === "holo" || e.card.variants?.holo).reduce((s, e) => s + e.qty, 0);
+  const holoCount = collection.filter(e => e.card.selectedVariant === "holo" || e.card.selectedVariant === "reverse").reduce((s, e) => s + e.qty, 0);
 
   const pkmPct = total ? Math.round((pkmCount / total) * 100) : 0;
   const mtgPct = total ? Math.round((mtgCount / total) * 100) : 0;
@@ -189,12 +219,11 @@ async function renderHome() {
       <div class="hw-left">
         <span class="badge-pill-green">MI COLECCIÓN</span>
         <h2 class="hw-title">Hola. Todo bajo control.</h2>
-        <p class="hw-sub">Resumen de tu colección en tiempo real</p>
+        <p class="hw-sub">Resumen de tu colección. Los precios se actualizan una vez al día.</p>
       </div>
       <div class="hw-range-pills" role="group" aria-label="Rango de tiempo">
-        <button class="range-pill active" onclick="setHomeRange(this, 'all')">Todos</button>
-        <button class="range-pill" onclick="setHomeRange(this, '30d')">30 días</button>
-        <button class="range-pill" onclick="setHomeRange(this, '7d')">7 días</button>
+        ${Object.entries(HOME_RANGES).map(([k, r]) => `<button class="range-pill ${k === activeHomeRange ? "active" : ""}" data-range="${k}"
+          aria-pressed="${k === activeHomeRange}" onclick="setHomeRange('${k}')">${r.label}</button>`).join("")}
       </div>
     </div>
 
@@ -318,17 +347,7 @@ async function renderHome() {
   try {
     const rows = await loadValueHistory(365);
     if (!tab.classList.contains("active")) return;
-    const { all, pts } = valueSeries(rows, 90);
-    const t = trendFromHistory(all);
-    const heroTrendEl = document.getElementById("home-hero-trend");
-    if (heroTrendEl && t && t.d7 != null) {
-      heroTrendEl.textContent = `${t.d7 >= 0 ? "+" : ""}${t.d7.toFixed(1)}% 7D`;
-      heroTrendEl.hidden = false;
-      heroTrendEl.className = t.d7 >= 0 ? "trend-tag-green" : "trend-tag-red";
-    }
-    const sparkEl = document.getElementById("home-spark");
-    if (sparkEl && pts && pts.length >= 2) {
-      sparkEl.innerHTML = sparkline(pts, { label: "Evolución histórica" });
-    }
+    homeValueRows = rows;
+    pintarRangoHome();
   } catch {}
 }
