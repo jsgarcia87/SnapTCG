@@ -22,6 +22,8 @@ let isWorkerLoading   = false;
 let isScanning        = false;
 let lastRead          = '';
 let scanPaused        = false;
+let scanSession       = 0;     // cambia al abrir o cerrar: lo que quedara a medias de otra sesión se descarta
+let framesSinCarta    = 0;     // fotogramas seguidos sin carta legible: la anterior ya se ha retirado
 let facingMode        = 'environment';
 let torchActive       = false;
 let hasTorch          = false;
@@ -194,9 +196,12 @@ function syncScannerLanguage(filterLang) {
  * Inicia la cámara y el bucle de auto-escaneo
  */
 async function iniciarEscaner() {
+  const sesion = ++scanSession;
+  const vigente = () => sesion === scanSession;
   if (typeof switchTab === 'function') {
     switchTab('scanner');
   }
+  cancelarBusqueda();
   resetUI();
   document.getElementById('placeholder').style.display = 'none';
   document.getElementById('scanner-wrap').style.display = 'block';
@@ -217,8 +222,9 @@ async function iniciarEscaner() {
     actualizarBotonLinterna(false, false);
 
     // Solicitar cámara con preferencia de alta resolución y enfoque continuo
+    let stream;
     try {
-      videoStream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: facingMode },
           width: { ideal: 1920, min: 1280 },
@@ -228,8 +234,9 @@ async function iniciarEscaner() {
         audio: false
       });
     } catch (_) {
+      if (!vigente()) return;
       // Fallback estándar por si el navegador rechaza constraints avanzados
-      videoStream = await navigator.mediaDevices.getUserMedia({
+      stream = await navigator.mediaDevices.getUserMedia({
         video: {
           facingMode: { ideal: facingMode },
           width: { ideal: 1920, min: 1280 },
@@ -239,9 +246,14 @@ async function iniciarEscaner() {
       });
     }
 
+    // Si se cerró el escáner o se cambió de pestaña mientras la cámara arrancaba, se apaga aquí mismo
+    if (!vigente()) { stream.getTracks().forEach(t => t.stop()); return; }
+    videoStream = stream;
+
     const video = document.getElementById('live-video');
     video.srcObject = videoStream;
     try { await video.play(); } catch (_) { /* play ya manejado por autoplay */ }
+    if (!vigente()) return;   // detenerEscaner ya apagó este stream
 
     // Activar enfoque continuo y detectar capacidades de linterna
     const track = videoStream.getVideoTracks()[0];
@@ -254,6 +266,7 @@ async function iniciarEscaner() {
       } catch (e) {
         console.warn('No se pudo activar enfoque continuo:', e);
       }
+      if (!vigente()) return;
     }
 
     hasTorch = Boolean(caps.torch);
@@ -264,11 +277,14 @@ async function iniciarEscaner() {
     setScannerStatus("BUSCANDO CARTA...", "active");
 
     await initOcrWorker();
+    if (!vigente()) return;
 
-    scanPaused = false;
-    lastRead   = '';
+    lastRead = '';
+    framesSinCarta = 0;
+    reanudarEscaneo();
     startContinuousScan();
   } catch (err) {
+    if (!vigente()) return;
     console.error('Error accediendo a la cámara:', err);
     showScannerToast('Permiso de cámara denegado o no disponible en este dispositivo.', 'error');
     detenerEscaner();
@@ -279,7 +295,9 @@ async function iniciarEscaner() {
  * Detiene la cámara y limpia recursos
  */
 function detenerEscaner() {
+  scanSession++;
   stopContinuousScan();
+  mostrarSeguirEscaneando(false);
 
   if (videoStream) {
     const track = videoStream.getVideoTracks()[0];
@@ -307,6 +325,47 @@ function detenerEscaner() {
     const ph = document.getElementById('placeholder');
     if (ph) ph.style.display = 'flex';
   }
+}
+
+const escanerAbierto = () => Boolean(videoStream);
+
+function mostrarSeguirEscaneando(visible) {
+  const btn = document.getElementById('btn-scanner-resume');
+  if (btn) btn.style.display = visible ? '' : 'none';
+}
+
+/**
+ * Escaneo en serie: vuelve a leer con la cámara que ya está abierta
+ */
+function reanudarEscaneo() {
+  const btn = document.getElementById('btn-scanner-resume');
+  const esperaba = btn && btn.style.display !== 'none';
+  mostrarSeguirEscaneando(false);
+  if (!videoStream) return;
+  if (esperaba) document.getElementById('scanner-wrap').scrollIntoView({ behavior: 'smooth', block: 'center' });
+  scanPaused = false;
+  setScannerStatus("BUSCANDO CARTA...", "active");
+}
+
+/** ¿Es la misma lectura de antes con algún error de OCR? (coincidencia de pares de letras) */
+function mismaLectura(a, b) {
+  const pares = (s) => {
+    const t = s.toLowerCase().replace(/\s+/g, ''), out = [];
+    for (let i = 0; i < t.length - 1; i++) out.push(t.slice(i, i + 2));
+    return out;
+  };
+  if (!a || !b) return false;
+  if (a === b) return true;
+  const pa = pares(a), pb = pares(b), total = pa.length + pb.length;
+  if (!total) return false;
+  let comunes = 0;
+  pa.forEach(p => { const i = pb.indexOf(p); if (i > -1) { comunes++; pb.splice(i, 1); } });
+  return (2 * comunes) / total >= 0.7;
+}
+
+/** Si la carta ya no está delante, se puede volver a leer otra con el mismo nombre. */
+function sinCartaDelante() {
+  if (++framesSinCarta >= 2) lastRead = '';
 }
 
 /**
@@ -518,6 +577,8 @@ async function captureCardContext(video) {
  */
 async function autoScan() {
   if (isScanning || scanPaused || !videoStream || isWorkerLoading) return;
+  if (document.body.classList.contains('modal-open')) return;   // con una ficha abierta no se escanea
+  const sesion = scanSession;
 
   const video = document.getElementById('live-video');
   if (!video || video.readyState < 2) return;
@@ -532,6 +593,7 @@ async function autoScan() {
 
   if (sharpness < MOTION_THRESHOLD) {
     setScannerStatus("MANTÉN LA CARTA QUIETA", "motion");
+    sinCartaDelante();
     return; // Fotograma en movimiento; omitir OCR para ahorrar batería y CPU
   }
 
@@ -541,17 +603,19 @@ async function autoScan() {
   try {
     const text = await recognizeRoiText(roiCanvas);
     isScanning = false;
+    if (sesion !== scanSession || scanPaused) return;
 
-    if (!text || text === lastRead) {
-      setScannerStatus("AUTO SCAN ACTIVO", "active");
-      return;
-    }
-
-    const cleaned = cleanOcrText(text);
+    const cleaned = cleanOcrText(text || '');
     const minLen = hasCJK(cleaned) ? 2 : 3;
 
     if (!cleaned || cleaned.length < minLen || !hasCardLetters(cleaned)) {
+      sinCartaDelante();
       setScannerStatus("AUTO SCAN ACTIVO", "active");
+      return;
+    }
+    framesSinCarta = 0;
+    if (mismaLectura(cleaned, lastRead)) {
+      setScannerStatus("PON LA SIGUIENTE CARTA", "active");
       return;
     }
 
@@ -561,10 +625,12 @@ async function autoScan() {
 
     setScannerStatus("LEYENDO CARTA COMPLETA...", "processing");
     const cardCtx = await captureCardContext(video);
-    dispararExitoEscaneo(cleaned, cardCtx);
+    if (sesion === scanSession) dispararExitoEscaneo(cleaned, cardCtx);
   } catch (err) {
     isScanning = false;
+    if (sesion !== scanSession) return;
     console.warn('Error en ciclo autoScan:', err);
+    scanPaused = false;
     setScannerStatus("AUTO SCAN ACTIVO", "active");
   }
 }
@@ -579,6 +645,8 @@ async function capturarYProcesar() {
   setScannerStatus("PROCESANDO FOTOGRAMA...", "processing");
   const roiCanvas = extractHeaderRoi(video);
   if (!roiCanvas) return;
+  const sesion = scanSession;
+  scanPaused = true;   // el ciclo automático no compite con la captura manual
 
   try {
     let text = await recognizeRoiText(roiCanvas);
@@ -604,15 +672,17 @@ async function capturarYProcesar() {
 
     if (cleaned && cleaned.length >= minLen && hasCardLetters(cleaned)) {
       setScannerStatus("LEYENDO CARTA COMPLETA...", "processing");
-      dispararExitoEscaneo(cleaned, await captureCardContext(video));
-    } else {
-      setScannerStatus("AUTO SCAN ACTIVO", "active");
+      const cardCtx = await captureCardContext(video);
+      if (sesion === scanSession) dispararExitoEscaneo(cleaned, cardCtx);
+    } else if (sesion === scanSession) {
+      reanudarEscaneo();
       showScannerToast("No se detectó el título de la carta. Alinea bien el borde superior.", "error");
     }
   } catch (err) {
     console.error('Error al capturar:', err);
+    if (sesion !== scanSession) return;
     showScannerToast("Error al procesar la captura.", "error");
-    setScannerStatus("AUTO SCAN ACTIVO", "active");
+    reanudarEscaneo();
   }
 }
 
@@ -621,6 +691,8 @@ async function capturarYProcesar() {
  */
 async function procesarImagenArchivo(file) {
   if (!file) return;
+  const sesion = scanSession;
+  scanPaused = true;
 
   setScannerStatus("PROCESANDO FOTO...", "processing");
   showScannerToast("Analizando foto de la carta...", "info");
@@ -671,21 +743,22 @@ async function procesarImagenArchivo(file) {
       if (cleaned && cleaned.length >= minLen && hasCardLetters(cleaned)) {
         // La foto no está encuadrada: se usa para ordenar candidatas, nunca para abrir una sola
         const sig = cardSignature(img, origW, origH);
-        dispararExitoEscaneo(cleaned, sig ? { sig, auto: false } : null);
+        if (sesion === scanSession) dispararExitoEscaneo(cleaned, sig ? { sig, auto: false } : null);
       } else {
-        setScannerStatus("NO DETECTADO", "active");
+        reanudarEscaneo();
         showScannerToast("No se reconoció el nombre. Prueba con una foto más nítida o escribe el nombre.", "error");
       }
     } catch (err) {
       console.error('Error procesando imagen de archivo:', err);
       showScannerToast("No se pudo procesar la imagen.", "error");
-      setScannerStatus("AUTO SCAN ACTIVO", "active");
+      reanudarEscaneo();
     }
   };
 
   img.onerror = () => {
     URL.revokeObjectURL(objectUrl);
     showScannerToast("No se pudo cargar el archivo de imagen.", "error");
+    reanudarEscaneo();
   };
 }
 
@@ -693,7 +766,9 @@ async function procesarImagenArchivo(file) {
  * Acciones ejecutadas al reconocer una carta con éxito
  */
 function dispararExitoEscaneo(nombreCarta, cardCtx = null) {
-  window._scanContext = cardCtx;
+  const sesion = scanSession;
+  scanPaused = true;
+  lastRead = nombreCarta;
   playSuccessChime();
   triggerHaptic();
 
@@ -701,7 +776,10 @@ function dispararExitoEscaneo(nombreCarta, cardCtx = null) {
 
   // Si se detectan caracteres chinos y el filtro estaba en 'all', sincronizar filtro 'zh'
   if (hasChinese(nombreCarta) && typeof searchFilters !== 'undefined' && searchFilters.lang === 'all') {
-    if (typeof setSearchFilter === 'function') setSearchFilter('lang', 'zh');
+    // Con el buscador vacío solo cambia el filtro: no relanza la búsqueda anterior
+    document.getElementById('search-input').value = '';
+    rawSearchResults = [];
+    setSearchFilter('lang', 'zh');
   }
 
   const scannerContainer = document.querySelector('.scanner-container');
@@ -710,11 +788,22 @@ function dispararExitoEscaneo(nombreCarta, cardCtx = null) {
     setTimeout(() => scannerContainer.classList.remove('scan-success-glow'), 1200);
   }
 
-  setTimeout(() => {
+  setTimeout(async () => {
+    if (sesion !== scanSession) return;
     const input = document.getElementById('search-input');
     if (input) input.value = nombreCarta;
-    detenerEscaner();
-    ejecutarBusqueda();
+    const r = await ejecutarBusqueda({ escaneo: true, scanCtx: cardCtx });
+    if (sesion !== scanSession || !r) return;
+    if (r === 'reconocida' || r === 'notfound') {
+      // La cámara sigue abierta y pasa sola a la siguiente carta
+      setScannerStatus(r === 'reconocida' ? "PON LA SIGUIENTE CARTA" : `NO ENCONTRADA: ${nombreCarta}`, r === 'reconocida' ? "success" : "motion");
+      setTimeout(() => { if (sesion === scanSession) reanudarEscaneo(); }, 900);
+      return;
+    }
+    // Varias ediciones posibles o fallo de red: espera a que el usuario decida (al cerrar la ficha se reanuda)
+    setScannerStatus(r === 'elegir' ? "ELIGE TU CARTA ABAJO" : "SIN CONEXIÓN", "motion");
+    mostrarSeguirEscaneando(true);
+    if (r === 'elegir') document.getElementById('results-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, 450);
 }
 

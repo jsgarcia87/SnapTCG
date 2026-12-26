@@ -2,7 +2,7 @@
  * stats.js — Estadísticas y probabilidades del mazo
  * Author: Sangar Studio
  * Version: 2.1.0
- * Depende (en tiempo de ejecución) de: currentDeck, juegoActual, totalCards (deckbuilder.js / app.js)
+ * Depende (en tiempo de ejecución) de: currentDeck, juegoDelMazo, totalCards (deckbuilder.js)
  */
 
 /* ───────────── Matemática: distribución hipergeométrica ───────────── */
@@ -125,7 +125,7 @@ function analyzeDeck(deck, juego) {
   res.avgCmc = res.nonLand ? cmcSum / res.nonLand : 0;
   res.valor = sumValue(deck);
   res.top = deck
-    .map(e => ({ nombre: e.card.nombre, precio: parseFloat(e.card.precio) || 0, moneda: e.card.moneda, qty: e.qty }))
+    .map(e => ({ nombre: e.card.nombre, precio: parseFloat(getCardActivePrice(e.card)) || 0, moneda: e.card.moneda, qty: e.qty }))
     .filter(e => e.precio > 0)
     .sort((a, b) => b.precio - a.precio)
     .slice(0, 3);
@@ -200,7 +200,7 @@ function renderDeckAnalysis() {
     return;
   }
 
-  const a = analyzeDeck(currentDeck, juegoActual);
+  const a = analyzeDeck(currentDeck, juegoDelMazo());
   let html = "";
 
   if (a.missingData > 0) {
@@ -211,13 +211,13 @@ function renderDeckAnalysis() {
   const catEntries = Object.entries(a.categories).sort((x, y) => y[1] - x[1]);
   const catMax = Math.max(1, ...catEntries.map(e => e[1]));
   html += `<div class="an-card"><h3>Composición</h3>${catEntries.map(([k, v]) => barRow(k, v, catMax, `${v} · ${pct(v / N)}`)).join("") || '<div class="an-muted">Sin datos</div>'}`;
-  if (juegoActual === "pokemon" && Object.keys(a.subtypes).length) {
+  if (juegoDelMazo() === "pokemon" && Object.keys(a.subtypes).length) {
     html += `<div class="an-sub">Subtipos</div>` + Object.entries(a.subtypes).sort((x, y) => y[1] - x[1]).map(([k, v]) => barRow(k, v, catMax, v)).join("");
   }
   html += `</div>`;
 
   /* — Curva de maná y colores (Magic) — */
-  if (juegoActual === "magic") {
+  if (juegoDelMazo() === "magic") {
     const cMax = Math.max(1, ...a.curve);
     html += `<div class="an-card"><h3>Curva de maná</h3>
       <div class="curve">${a.curve.map((v, i) => `
@@ -239,7 +239,7 @@ function renderDeckAnalysis() {
   html += `<div class="an-card"><h3>Probabilidades clave</h3>`;
   if (N < 8) {
     html += `<div class="an-muted">Añade al menos 8 cartas para calcular probabilidades.</div>`;
-  } else if (juegoActual === "magic") {
+  } else if (juegoDelMazo() === "magic") {
     const K = a.lands;
     html += `<div class="an-muted">${K} tierras en ${N} cartas (${pct(K / N)})</div><table class="an-table">
       <tr><td>Mano inicial con 2–4 tierras</td><td>${probCell(hyperBetween(N, K, 7, 2, 4))}</td></tr>
@@ -280,7 +280,7 @@ function renderDeckAnalysis() {
       html += `<tr><td>Turno ${t} <small>(${seen} cartas)</small></td><td>${probCell(hyperAtLeast(N, Kc, seen, 1))}</td><td>${probCell(hyperAtLeast(N, Kc, seen, 2), false)}</td></tr>`;
     });
     html += `</table>`;
-    if (juegoActual === "pokemon") {
+    if (juegoDelMazo() === "pokemon") {
       html += `<div class="an-muted">Riesgo de que las ${Kc} copia(s) estén todas en los 6 premios: <strong>${pct(hyperPMF(N, Kc, 6, Kc))}</strong></div>`;
     }
   }
@@ -308,7 +308,7 @@ function simResultHtml(s) {
 
 function runDeckSimulation() {
   const N = totalCards();
-  const a = analyzeDeck(currentDeck, juegoActual);
+  const a = analyzeDeck(currentDeck, juegoDelMazo());
   analysisSim = {
     key: `${N}-${a.lands}`,
     play: simulateLandDrops(N, a.lands, 10000, 5, false),

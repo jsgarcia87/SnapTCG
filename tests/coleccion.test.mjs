@@ -51,3 +51,17 @@ test("una fila dañada recupera el acabado con el que se guardó", async () => {
   const r = await app.run("const [e] = loadLocalCollection(); return [e.key, e.card.selectedVariant, e.card.condition]");
   assert.deepEqual(r, ["oso~holo~LP~en", "holo", "LP"]);
 });
+
+test("la nube devuelve como mucho 1.000 filas por petición: se leen todas", async () => {
+  const filas = Array.from({ length: 2300 }, (_, i) => ({ card_id: `c${i}~normal~NM~en`, qty: 1, card: { id: `c${i}`, nombre: "C", tipo: "magic", selectedVariant: "normal", condition: "NM", lang: "en" } }));
+  const app = cargarApp();
+  app.ctx.location.search = "";
+  const from = (tabla) => {
+    let rango = [0, Infinity];
+    const q = { select: () => q, eq: () => q, order: () => q, range: (a, b) => { rango = [a, b]; return q; },
+      then: (ok, ko) => Promise.resolve({ data: tabla === "collection" ? filas.slice(rango[0], Math.min(rango[1] + 1, rango[0] + 1000)) : [], error: null }).then(ok, ko) };
+    return q;
+  };
+  const n = await app.run("sbClient = cliente; sbSession = { user: { id: 'yo' } }; await loadCollection(); return new Set(collection.map(e => e.key)).size", { cliente: { from } });
+  assert.equal(n, 2300);
+});

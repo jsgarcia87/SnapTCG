@@ -51,3 +51,51 @@ test("por número de coleccionista: 7 encuentra 007 y no 107", async () => {
   const app = cargarApp(tcgdex());
   assert.deepEqual(await app.run("return (await pokemonTCGdexLocalId('7', 'en')).map(c => c.id).sort()"), ["sv01-007", "sv02-7"]);
 });
+
+const sinRed = async () => { throw new TypeError("Failed to fetch"); };
+
+test("sin conexión no se dice que la carta no existe", async () => {
+  for (const juego of ["pokemon", "magic"]) {
+    const r = await cargarApp(sinRed).run(`navigator.onLine = false; try { await buscarCartas("Pikachu", juego, lang); return "ok" } catch (e) { return e.code }`, { juego, lang: "all" });
+    assert.equal(r, "network", juego);
+  }
+});
+
+test("una búsqueda lenta no pisa a la siguiente", async () => {
+  const app = cargarApp(async (u, opts) => {
+    if (u.hostname !== "api.tcgdex.net") return undefined;
+    if (!u.pathname.endsWith("graphql")) return { id: u.pathname.split("/").pop(), localId: "1", name: "X", set: {}, pricing: null };
+    const n = JSON.parse(opts.body).variables.n;
+    await new Promise(r => setTimeout(r, n === "lento" ? 60 : 5));
+    return { data: { cards: ["1", "2"].map(i => ({ id: `${n}-${i}`, localId: i, name: n, set: { id: "s", name: "S" } })) } };
+  });
+  const r = await app.run(`const i = document.getElementById("search-input"); i.value = "lento"; const a = ejecutarBusqueda(); i.value = "rapido"; const b = ejecutarBusqueda();
+    return [await a, await b, ultimosResultados.map(c => c.nombre)]`);
+  assert.deepEqual(r, [null, "elegir", ["rapido", "rapido"]]);
+});
+
+test("Pokémon: ordenar por precio espera a que lleguen los precios", async () => {
+  const app = cargarApp((u) => {
+    if (u.hostname !== "api.tcgdex.net") return undefined;
+    if (u.pathname.endsWith("graphql")) return { data: { cards: ["1", "9", "5"].map(i => ({ id: `x-${i}`, localId: i, name: "Mew", variants: { normal: true }, set: { id: "s", name: "S" } })) } };
+    const id = u.pathname.split("/").pop();
+    return { id, localId: "1", name: "Mew", variants: { normal: true }, set: {}, pricing: { cardmarket: { avg: Number(id.split("-")[1]) } } };
+  });
+  const r = await app.run(`document.getElementById("search-input").value = "Mew"; searchFilters.sort = "price-desc"; await ejecutarBusqueda();
+    await new Promise(r => setTimeout(r, 50)); return ultimosResultados.map(c => c.precio)`);
+  assert.deepEqual(r, [9, 5, 1]);
+});
+
+test("Magic: encuentra una carta por su nombre en español", async () => {
+  const c = (id, lang, x) => ({ object: "card", id, name: "Lightning Bolt", lang, set: "a", set_name: "A", collector_number: "1", finishes: ["nonfoil"], prices: { eur: "1" }, type_line: "Instant", ...x });
+  const es = c("es", "es", { printed_name: "Relámpago" }), en = c("en", "en");
+  // Como Scryfall: sin `lang:` solo mira los nombres en inglés
+  const app = cargarApp((u) => {
+    if (u.hostname !== "api.scryfall.com" || u.pathname !== "/cards/search") return { object: "error" };
+    const q = u.searchParams.get("q");
+    if (/Relámpago/.test(q)) return /lang:(any|es)/.test(q) ? { data: [es] } : undefined;
+    return /Lightning Bolt/.test(q) ? { data: /lang:en/.test(q) ? [en, es] : [es] } : undefined;
+  });
+  assert.deepEqual(await app.run(`return (await buscarMagic("Relámpago", "all")).map(c => c.id)`), ["es", "en"]);
+  assert.deepEqual(await app.run(`return (await buscarMagic("Relámpago", "es")).map(c => c.id)`), ["es"]);
+});

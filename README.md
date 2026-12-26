@@ -1,8 +1,8 @@
 # Kard Lume (repositorio SnapTCG)
 
-**Kard Lume** es una herramienta profesional de gestión para jugadores de TCG (Trading Card Games). Permite escanear cartas físicamente, consultar precios en tiempo real y construir mazos competitivos de **Pokémon TCG** y **Magic: The Gathering** con validación de reglas avanzada.
+**Kard Lume** es una herramienta profesional de gestión para jugadores de TCG (Trading Card Games). Permite escanear cartas físicamente, consultar precios de mercado y construir mazos de **Pokémon TCG** y **Magic: The Gathering** comprobando las reglas del formato.
 
-![Versión](https://img.shields.io/badge/Versi%C3%B3n-3.17.0-gold)
+![Versión](https://img.shields.io/badge/Versi%C3%B3n-3.18.0-gold)
 ![Tech](https://img.shields.io/badge/Tech-Vanilla_JS-blue)
 ![OCR](https://img.shields.io/badge/OCR-Tesseract.js-green)
 
@@ -11,17 +11,19 @@
 ## Funcionalidades Principales
 
 ### 1. Escáner Automático (Estilo Manabox)
-- **Escaneo Continuo**: No necesitas pulsar botones. La app analiza el flujo de video cada 1.1 segundos con filtrado de movimiento.
+- **Escaneo en serie**: la app analiza el vídeo cada 1,1 segundos y no hace falta pulsar botones. Si reconoce la edición, apunta la carta en «Escaneadas hoy» y sigue con la siguiente sin cerrar la cámara. Si hay varias ediciones posibles, espera a que elijas y continúa al cerrar la ficha.
 - **Detección Inteligente**: Recorta automáticamente el área del nombre de la carta para maximizar la precisión del OCR con binarización adaptativa Otsu.
 - **Feedback Visual, Auditivo y Háptico**: Resplandor dinámico, síntesis Web Audio API y vibración táctil al leer con éxito.
 
 ### 2. Constructor de Mazos Pro
 - **Validación de Formatos**:
     - **Pokémon**: Formato Estándar (60 cartas, max 4 copias).
-    - **Magic**: Formato Estándar y **Commander/EDH** (100 cartas, singleton/1 copia).
+    - **Magic**: Formato Estándar (mínimo 60 cartas, max 4 copias) y **Commander/EDH** (100 cartas, 1 copia, comandante e identidad de color).
+    - **Legalidad**: la de Magic viene de Scryfall y la de Pokémon de TCGdex (por edición). Si no se conoce o tiene más de 30 días, el mazo no se da por válido hasta comprobarla.
+    - **No se comprueba**: el límite de una carta AS TÁCTICO en Pokémon, las restricciones de los compañeros de comandante ni el banquillo.
 - **Análisis de Composición (Métricas)**:
-    - Desglose en tiempo real de Pokémon/Entrenadores/Energías o Criaturas/Tierras/Hechizos.
-    - Barra de progreso dinámica que indica si el mazo es legal para torneo.
+    - Desglose de Pokémon/Entrenadores/Energías o Criaturas/Tierras/Hechizos.
+    - Barra de progreso que solo se pone verde si el mazo cumple las reglas comprobadas, con la lista de lo que falla.
 - **Gestión de Biblioteca**: Guarda múltiples mazos localmente y edítalos cuando quieras.
 
 ### Diseño y navegación (v3)
@@ -30,7 +32,9 @@
 - **Detalle de carta**: precio con fuente y fecha, tendencia, gráfica y «Tienes ×N»; panel de dos columnas en escritorio.
 - **Responsive y accesible**: barra inferior en móvil y lateral en escritorio; zoom permitido, contraste AA, navegación por teclado y movimiento reducido.
 
-### 3. Consultas en Tiempo Real
+### 3. Precios de mercado
+- **Frecuencia**: al buscar se pide el precio más reciente de la fuente (guardado hasta 6 horas). Los de tu colección se actualizan una vez al día, o cuando pulsas «Actualizar precios».
+- **Por acabado**: en Pokémon, Cardmarket da un precio para la versión principal (normal, o holo si no existe en normal) y otro para la reverse. Si una carta existe en normal, holo y reverse, la holo sale sin precio.
 - **Precios con contexto**: cada precio indica su fuente (Cardmarket / TCGplayer) y cuándo se actualizó. En Pokémon se muestra la tendencia frente a las medias de 7 y 30 días.
 - **Fuentes**: **TCGdex** (Pokémon, con respaldo en Pokémon TCG API) y **Scryfall** (Magic). Caché local, reintentos automáticos y botón «Actualizar precios» en Colección y en el análisis de mazos.
 - **Indicador de Posesión**: Al buscar cartas, la app te indica si ya tienes copias de esa carta en tu mazo actual mediante un badge visual.

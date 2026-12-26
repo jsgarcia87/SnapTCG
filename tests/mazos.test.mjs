@@ -12,7 +12,7 @@ function nube() {
     const f = {}; let op = "select", cuerpo;
     const q = {
       select() { return q; }, delete() { op = "delete"; return q; }, upsert(rows) { op = "upsert"; cuerpo = rows; return q; },
-      eq(k, v) { f[k] = v; return q; },
+      eq(k, v) { f[k] = v; return q; }, order() { return q; }, range() { return q; },
       then(ok, ko) {
         return new Promise(r => setTimeout(r, 1)).then(() => {
           if (estado.fallo) return { data: null, error: { message: "sin red" } };

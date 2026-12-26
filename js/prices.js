@@ -15,7 +15,10 @@ const RETRY_STATUS = [429, 500, 502, 503, 504];
  * Opciones extra: okStatuses (códigos != 2xx cuyo cuerpo JSON se devuelve), retries, timeout.
  */
 async function fetchJSON(url, opts = {}) {
-  const { retries = 2, timeout = 10000, okStatuses = [], ...init } = opts;
+  const { timeout = 10000, okStatuses = [], ...init } = opts;
+  const sinRed = typeof navigator !== "undefined" && navigator.onLine === false;
+  const retries = sinRed ? 0 : opts.retries ?? 2;   // sin conexión, reintentar solo retrasa el aviso
+  delete init.retries;
   let lastErr;
   for (let attempt = 0; attempt <= retries; attempt++) {
     const ctrl = new AbortController();
@@ -222,6 +225,21 @@ function formatPnL(g, pct) {
 
 /* ───────────── Extracción de precios por fuente ───────────── */
 
+/**
+ * De qué precio sale un acabado: "base", "foil" o null si la fuente no lo distingue.
+ * Cardmarket da dos precios por carta de Pokémon: el de su versión principal (normal, o holo si no existe en normal)
+ * y el «-holo», que es el de la reverse. Por eso holo y reverse no comparten precio.
+ */
+function columnaPrecio(card, v = card.selectedVariant || "normal") {
+  const va = card.variants || {};
+  if (card.tipo === "magic") return v === "normal" || va.normal === false ? "base" : "foil";
+  if (card.moneda === "usd") return v === "holo" ? "foil" : v === "normal" ? "base" : null;   // TCGplayer
+  if (v === "reverse") return "foil";
+  if (v === "firstEdition") return va.normal || va.holo ? null : "base";
+  if (v === "holo" && va.normal) return va.reverse ? null : "foil";
+  return "base";
+}
+
 /** `pricing` de TCGdex (o equivalente normalizado) → campos de CardResult. */
 function applyPokemonPricing(card, pricing) {
   const cm = pricing?.cardmarket;
@@ -242,20 +260,17 @@ function applyPokemonPricing(card, pricing) {
     card.tendencia = { d7: pctChange(hoy, cm.avg7), d30: pctChange(hoy, cm.avg30) };
 
     const hoyHolo = cm["avg1-holo"] > 0 ? cm["avg1-holo"] : (cm["avg-holo"] || cm["trend-holo"]);
-    const trendHolo = { d7: pctChange(hoyHolo, cm["avg7-holo"]), d30: pctChange(hoyHolo, cm["avg30-holo"]) };
+    const trendReverse = { d7: pctChange(hoyHolo, cm["avg7-holo"]), d30: pctChange(hoyHolo, cm["avg30-holo"]) };
 
-    card.variantPrices = {
-      normal: card.precio,
-      holo: card.precioFoil,
-      reverse: cm["avg-holo"] > 0 ? cm["avg-holo"] : (cm["trend-holo"] > 0 ? cm["trend-holo"] : card.precio)
-    };
-    card.variantTrends = {
-      normal: card.tendencia,
-      holo: trendHolo,
-      reverse: trendHolo
-    };
+    const porAcabado = (base, foil) => Object.fromEntries(["normal", "holo", "reverse"].map(v => {
+      const col = columnaPrecio(card, v);
+      return [v, col === "base" ? base : col === "foil" ? foil : null];
+    }));
+    card.variantPrices = porAcabado(card.precio, card.precioFoil);
+    card.variantTrends = porAcabado(card.tendencia, trendReverse);
 
-    card.marketLow = cm.low > 0 ? cm.low : (cm["low-holo"] > 0 ? cm["low-holo"] : null);
+    card.marketLow = cm.low > 0 ? cm.low : null;
+    card.marketLowFoil = cm["low-holo"] > 0 ? cm["low-holo"] : null;
     card.marketHigh = null;   // Cardmarket no publica máximo: no se inventa
     card.marketMid = card.precio;
   } else if (tp) {
@@ -280,13 +295,6 @@ function applyPokemonPricing(card, pricing) {
       card.marketMid = baseV.midPrice || baseV.marketPrice || null;
       card.marketHigh = baseV.highPrice || null;
     }
-  }
-
-  // Si la carta tiene variantes conocidas pero falta precio específico, fallback inteligente
-  if (card.variants) {
-    if (card.variants.normal && !card.variantPrices.normal && card.precio) card.variantPrices.normal = card.precio;
-    if (card.variants.holo && !card.variantPrices.holo && card.precioFoil) card.variantPrices.holo = card.precioFoil;
-    if (card.variants.reverse && !card.variantPrices.reverse && card.precioFoil) card.variantPrices.reverse = card.precioFoil;
   }
 
   if (!card.selectedVariant) {
@@ -341,31 +349,57 @@ function applyScryfallPricing(card, c, bulkUpdatedAt) {
   };
   // Al refrescar una carta guardada se respeta el acabado que eligió el usuario
   if (!card.selectedVariant) card.selectedVariant = hayNormal ? "normal" : "holo";
+  applyScryfallRules(card, c);
 
   card.preciosCargados = true;
   return card;
+}
+
+/** Datos de Scryfall que necesitan las reglas de mazo: legalidad, identidad de color, copias y comandante. */
+function applyScryfallRules(card, c) {
+  if (!c.legalities) return;
+  const caras = c.card_faces || [];
+  const texto = c.oracle_text ?? caras.map(f => f.oracle_text || "").join("\n");
+  const tipo = c.type_line || "", frente = tipo.split("//")[0];
+  card.legal = { standard: c.legalities.standard, commander: c.legalities.commander };
+  card.colorIdentity = c.color_identity || [];
+  const hasta = texto.match(/A deck can have up to (\w+) cards named/i);
+  const NUM = { two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10 };
+  if (/A deck can have any number of cards named/i.test(texto)) card.maxCopias = 999;
+  else if (hasta && NUM[hasta[1].toLowerCase()]) card.maxCopias = NUM[hasta[1].toLowerCase()];
+  else delete card.maxCopias;
+  const conFuerza = (c.power ?? caras[0]?.power) != null;   // vehículos y naves legendarios con fuerza y resistencia
+  card.comandante = (/Legendary/.test(frente) && (/Creature/.test(frente) || (/Vehicle|Spacecraft/.test(frente) && conFuerza)))
+    || /isn't on the battlefield, it's a .*creature/i.test(texto) || /can be your commander/i.test(texto) || /Background/.test(frente);
+  card.companero = /\bPartner\b|Choose a Background|Friends forever|Doctor's companion/i.test(texto) || /Background|Time Lord Doctor/.test(frente);
 }
 
 /** Devuelve el precio activo según la variante elegida o por defecto. */
 function getCardActivePrice(card, variantKey) {
   if (!card) return null;
   const v = variantKey || card.selectedVariant || "normal";
-  if (card.variantPrices && card.variantPrices[v] != null && card.variantPrices[v] > 0) {
-    return card.variantPrices[v];
+  const valido = (p) => (p > 0 ? p : null);
+  // Pokémon con precio de Cardmarket: se calcula aquí para que valga también con cartas guardadas antes de separar holo y reverse
+  if (card.tipo === "pokemon" && card.moneda !== "usd" && card.variants) {
+    const col = columnaPrecio(card, v);
+    return col === "base" ? valido(card.precio) : col === "foil" ? valido(card.precioFoil) : null;
   }
-  // En Magic cada acabado tiene su precio: si falta el de uno que existe, no se hace pasar por él el del otro
-  if (card.tipo === "magic" && card.variantPrices && card.variants?.[v]) return null;
+  if (card.variantPrices?.[v] > 0) return card.variantPrices[v];
+  // Si falta el precio de un acabado que existe, no se hace pasar por él el de otro
+  if (card.variantPrices && card.variants?.[v]) return null;
   if (v === "holo" && card.precioFoil > 0) return card.precioFoil;
   if (v === "normal" && card.precio > 0) return card.precio;
   return card.precio != null ? card.precio : card.precioFoil;
 }
 
-/** Devuelve la tendencia { d7, d30 } según la variante. */
+/** Devuelve la tendencia { d7, d30 } según la variante (null si no se conoce la de ese acabado). */
 function getCardActiveTrend(card, variantKey) {
   if (!card) return null;
   const v = variantKey || card.selectedVariant || "normal";
-  if (card.variantTrends && card.variantTrends[v]) return card.variantTrends[v];
-  return card.tendencia || null;
+  const col = columnaPrecio(card, v);
+  if (col === "base") return card.tendencia || null;
+  if (col !== "foil") return null;
+  return card.variantTrends?.[card.tipo === "magic" ? "holo" : "reverse"] || null;
 }
 
 /** Nombres en español para las variantes de acabado */
@@ -397,10 +431,10 @@ async function scryfallPricesDate() {
 /** Descarga la ficha de TCGdex y rellena el precio. `force` ignora la caché. */
 async function hidratarPrecioPokemon(card, force = false) {
   if (card.preciosCargados && !force) return card;
-  const key = `tcgdex:${card.id}`;
+  const key = `tcgdex2:${card.id}`;
   const hit = !force && cacheGet(key, TTL_PRICE);
-  let pricing;
-  if (hit) pricing = hit.data;
+  let ficha;   // { pricing, variants, legal }
+  if (hit) ficha = hit.data;
   else {
     let d = null;
     if (typeof window !== "undefined" && window.tcgdexClient && typeof window.tcgdexClient.card?.get === "function") {
@@ -418,10 +452,12 @@ async function hidratarPrecioPokemon(card, force = false) {
       d = await fetchJSON(`https://api.tcgdex.net/v2/en/cards/${encodeURIComponent(card.id)}`, { retries: 1, okStatuses: [404] });
     }
     if (!d || !d.id) { const e = new Error("Carta no encontrada en TCGdex."); e.code = "http"; throw e; }
-    pricing = d.pricing || null;
-    cacheSet(key, pricing);
+    ficha = { pricing: d.pricing || null, variants: d.variants || null, legal: d.legal || null };
+    cacheSet(key, ficha);
   }
-  return applyPokemonPricing(card, pricing);
+  if (ficha.variants) card.variants = ficha.variants;
+  if (ficha.legal) card.legal = ficha.legal;
+  return applyPokemonPricing(card, ficha.pricing);
 }
 
 /** Ejecuta `worker` sobre `items` con concurrencia limitada. */
@@ -512,13 +548,13 @@ function readJSON(key, fallback) {
 
 /** Guarda el precio de hoy de una carta en el navegador (histórico del modo demo). */
 function recordPriceSnapshot(card) {
-  if (card.precio == null) return;
+  if (card.precio == null && card.precioFoil == null) return;
   try {
     const all = readJSON(HIST_KEY, {});
     const arr = all[card.id] || (all[card.id] = []);
     const last = arr[arr.length - 1];
-    if (last && last[0] === todayUTC()) { last[1] = card.precio; last[2] = card.moneda; }
-    else arr.push([todayUTC(), card.precio, card.moneda]);
+    const hoy = [todayUTC(), card.precio, card.moneda, card.precioFoil ?? null];
+    if (last && last[0] === todayUTC()) arr[arr.length - 1] = hoy; else arr.push(hoy);
     if (arr.length > 400) arr.splice(0, arr.length - 400);
     localStorage.setItem(HIST_KEY, JSON.stringify(all));
   } catch { /* almacenamiento no disponible */ }
@@ -526,9 +562,11 @@ function recordPriceSnapshot(card) {
 
 function localCardHistory(card, days) {
   const since = new Date(Date.now() - days * 86400e3).toISOString().slice(0, 10);
+  const col = columnaPrecio(card);   // cada acabado tiene su serie
   return (readJSON(HIST_KEY, {})[card.id] || [])
     .filter(([d, , m]) => d >= since && (m || "eur") === (card.moneda || "eur"))
-    .map(([day, v]) => ({ day, v }));
+    .map(([day, base, , foil]) => ({ day, v: col === "base" ? base : col === "foil" ? foil : null }))
+    .filter(p => p.v != null);
 }
 
 /** Guarda el valor total de la colección de hoy (modo demo). */

@@ -159,6 +159,7 @@ function tcgdexToCard(c, lang = "en") {
     rarity:      c.rarity ?? "",
     variants,
     selectedVariant,
+    ...(c.legal ? { legal: { standard: c.legal.standard, expanded: c.legal.expanded } } : {}),
     preciosCargados: false
   };
 }
@@ -222,14 +223,16 @@ async function tcgdexListar(campo, valor, lang) {
 /** Fichas completas (con precio) de una lista breve. El idioma va en cada URL: varias búsquedas a la vez no se mezclan. */
 async function tcgdexFichas(brief, lang) {
   const cards = [];
+  let fallo = null;
   await runPool(brief, 6, async (b) => {
     try {
       const d = await fetchJSON(`${TCGDEX}/${lang}/cards/${encodeURIComponent(b.id)}`, { retries: 1 });
       const card = tcgdexToCard(d, lang);
       applyPokemonPricing(card, d.pricing);
       cards.push(card);
-    } catch { /* se omite la carta que falle */ }
+    } catch (e) { fallo = e; }   // se omite la carta que falle
   });
+  if (!cards.length && fallo) throw fallo;   // había resultados y no se pudo cargar ninguno: no es «no encontrada»
   return cards;
 }
 
@@ -372,7 +375,9 @@ async function pokemonLegacy(nombre) {
       id: c.id, localId: c.number || "", imagenThumb: c.images.small, imagen: c.images.large, nombre: c.name,
       set: c.set?.name ?? "Desconocido", setCode: c.set?.id ?? "", moneda: "eur", tipo: "pokemon",
       lang: "en", supertype: c.supertype ?? "", subtypes: c.subtypes ?? [], rarity: c.rarity ?? "",
-      variants: { normal: true, holo: !!c.tcgplayer?.prices?.holofoil, reverse: !!cm?.reverseHoloSell }
+      ...(c.legalities ? { legal: { standard: c.legalities.standard === "Legal", expanded: c.legalities.expanded === "Legal" } } : {}),
+      variants: { normal: !!c.tcgplayer?.prices?.normal || !c.tcgplayer?.prices?.holofoil,
+        holo: !!c.tcgplayer?.prices?.holofoil, reverse: !!cm?.reverseHoloSell }
     };
     return applyPokemonPricing(card, {
       cardmarket: cm && { trend: cm.trendPrice, avg: cm.averageSellPrice, avg1: cm.avg1, avg7: cm.avg7, avg30: cm.avg30,
@@ -394,6 +399,10 @@ async function buscarPokemon(nombre, lang = "all") {
   const baseName = normalizarNombrePokemon(cleanQuery);
   const l = (lang || "all").toLowerCase();
 
+  // Los fallos de red no cortan la escalera de intentos, pero se recuerdan: «sin conexión» no es «no existe»
+  let fallo = null;
+  const intento = (p) => p.catch(e => { fallo = fallo || e; return []; });
+
   // Función interna para consultar un término en un idioma específico
   async function consultarTermino(termino, idioma) {
     if (!termino || termino.length < 2) return [];
@@ -402,8 +411,8 @@ async function buscarPokemon(nombre, lang = "all") {
     }
     if (idioma === "zh") {
       const [cnCards, twCards] = await Promise.all([
-        pokemonTCGdexLang(termino, "zh-cn").catch(() => []),
-        pokemonTCGdexLang(termino, "zh-tw").catch(() => [])
+        intento(pokemonTCGdexLang(termino, "zh-cn")),
+        intento(pokemonTCGdexLang(termino, "zh-tw"))
       ]);
       const map = new Map();
       [...cnCards, ...twCards].forEach(c => map.set(c.id, c));
@@ -421,27 +430,27 @@ async function buscarPokemon(nombre, lang = "all") {
     // Modo "all": detección inteligente por familia de caracteres
     if (/[\u4E00-\u9FFF\u3400-\u4DBF]/.test(termino)) {
       const [cnCards, twCards] = await Promise.all([
-        pokemonTCGdexLang(termino, "zh-cn").catch(() => []),
-        pokemonTCGdexLang(termino, "zh-tw").catch(() => [])
+        intento(pokemonTCGdexLang(termino, "zh-cn")),
+        intento(pokemonTCGdexLang(termino, "zh-tw"))
       ]);
       const map = new Map();
       [...cnCards, ...twCards].forEach(c => map.set(c.id, c));
       let results = Array.from(map.values());
       if (results.length === 0) {
-        results = await pokemonTCGdexLang(termino, "ja").catch(() => []);
+        results = await intento(pokemonTCGdexLang(termino, "ja"));
       }
       return results;
     }
     if (/[\u3040-\u309F\u30A0-\u30FF]/.test(termino)) {
-      return await pokemonTCGdexLang(termino, "ja").catch(() => []);
+      return await intento(pokemonTCGdexLang(termino, "ja"));
     }
     if (/[\uAC00-\uD7AF]/.test(termino)) {
-      return await pokemonTCGdexLang(termino, "ko").catch(() => []);
+      return await intento(pokemonTCGdexLang(termino, "ko"));
     }
     // Alfabeto latino: primero en inglés, luego en español
-    let res = await pokemonTCGdexEn(termino).catch(() => []);
+    let res = await intento(pokemonTCGdexEn(termino));
     if (res.length === 0) {
-      res = await pokemonTCGdexLang(termino, "es").catch(() => []);
+      res = await intento(pokemonTCGdexLang(termino, "es"));
     }
     return res;
   }
@@ -459,20 +468,21 @@ async function buscarPokemon(nombre, lang = "all") {
     // 3. Si se detectó número de coleccionista (p. ej. "025/165") y aún no hay cartas
     const isExplicitCollectorQuery = /^\d{1,4}\s*\/\s*\d{1,4}$/.test(cleanQuery);
     if (cards.length === 0 && collectorNum && (baseName.length >= 2 || isExplicitCollectorQuery)) {
-      cards = await pokemonTCGdexLocalId(collectorNum, l !== "all" ? l : "en").catch(() => []);
+      cards = await intento(pokemonTCGdexLocalId(collectorNum, l !== "all" ? l : "en"));
       if (cards.length === 0 && l !== "en") {
-        cards = await pokemonTCGdexLocalId(collectorNum, "en").catch(() => []);
+        cards = await intento(pokemonTCGdexLocalId(collectorNum, "en"));
       }
     }
 
     // 4. Fallback internacional a inglés si se buscaba en un idioma específico sin resultados
     if (cards.length === 0 && l !== "en" && l !== "all") {
-      cards = await consultarTermino(cleanQuery, "en").catch(() => []);
+      cards = await intento(consultarTermino(cleanQuery, "en"));
       if (cards.length === 0 && baseName && baseName.toLowerCase() !== cleanQuery.toLowerCase()) {
-        cards = await consultarTermino(baseName, "en").catch(() => []);
+        cards = await intento(consultarTermino(baseName, "en"));
       }
     }
   } catch (err) {
+    fallo = fallo || err;
     console.warn("TCGdex no disponible, usando respaldo:", err.message);
   }
 
@@ -486,6 +496,7 @@ async function buscarPokemon(nombre, lang = "all") {
     } catch { /* omite error de respaldo */ }
   }
 
+  if (cards.length === 0 && fallo) throw fallo;
   if (cards.length === 0) {
     const e = new Error(l !== "all" 
       ? `No se encontró ninguna carta en ${formatLanguageName(l)}.` 
@@ -514,41 +525,45 @@ function getScryfallLangFilter(lang) {
  * @returns {Promise<CardResult[]>}
  */
 async function buscarMagic(nombre, lang = "all") {
-  // 1. Fuzzy para resolver el nombre oficial
-  let fuzzyData = await fetchJSON(`https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(nombre)}`,
-    { okStatuses: [404], headers: { Accept: "application/json" } });
-
-  // Si fuzzy falla, intentar limpiando palabras de tipo o mecánicas
+  const opts = { okStatuses: [404], headers: { Accept: "application/json" } };
+  // Con 400 Scryfall avisa de una consulta que no entiende: cuenta como «sin resultados»
+  const buscar = async (q) => {
+    const d = await fetchJSON(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(q)}`, { ...opts, okStatuses: [400, 404] });
+    return d.object !== "error" && Array.isArray(d.data) ? d.data : [];
+  };
+  // Si no puede, intentar limpiando palabras de tipo o mecánicas
   const cleanMtg = nombre.replace(/\b(Creature|Instant|Sorcery|Enchantment|Artifact|Planeswalker|Land|Legendary|Tribal|Battle)\b/gi, '').trim();
-  if (fuzzyData.object === "error" && cleanMtg && cleanMtg !== nombre) {
-    fuzzyData = await fetchJSON(`https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(cleanMtg)}`,
-      { okStatuses: [404], headers: { Accept: "application/json" } });
-  }
+  const term = (cleanMtg || nombre).replace(/"/g, "");
 
-  // Si fuzzy aún falla (p. ej. nombre impreso en chino o japonés), buscar por texto impreso o nombre traducido
-  if (fuzzyData.object === "error") {
-    const term = cleanMtg || nombre;
-    const searchData = await fetchJSON(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(`(printed:"${term}" or name:"${term}")`)}`,
-      { okStatuses: [404], headers: { Accept: "application/json" } });
-    if (searchData.object !== "error" && Array.isArray(searchData.data) && searchData.data.length > 0) {
-      fuzzyData = searchData.data[0];
+  /** Por el nombre impreso en otro idioma: Scryfall solo mira el inglés salvo que se pida `lang:`. */
+  const porNombreImpreso = async (filtro) => {
+    for (const q of [`!"${term}" ${filtro}`, `"${term}" ${filtro}`]) {
+      const r = await buscar(q);
+      if (r.length) return r.find(c => sinAcentos(c.printed_name) === sinAcentos(term)) || r[0];
     }
+    return null;
+  };
+
+  // 1. Resolver el nombre oficial. Si se pide un idioma concreto, primero por el nombre impreso en ese idioma
+  const error = { object: "error" };
+  const otroIdioma = lang && lang !== "all" && lang !== "en";
+  let fuzzyData = (otroIdioma && await porNombreImpreso(getScryfallLangFilter(lang).trim())) || error;
+  for (const n of [nombre, cleanMtg]) {
+    if (fuzzyData.object !== "error" || !n) break;
+    fuzzyData = await fetchJSON(`https://api.scryfall.com/cards/named?fuzzy=${encodeURIComponent(n)}`, opts);
+    if (cleanMtg === nombre) break;
   }
+  if (fuzzyData.object === "error") fuzzyData = (await porNombreImpreso("lang:any")) || error;
 
   // Búsqueda general como último recurso antes de lanzar error
-  if (fuzzyData.object === "error") {
-    const term = cleanMtg || nombre;
-    const searchData = await fetchJSON(`https://api.scryfall.com/cards/search?q=${encodeURIComponent(term)}`,
-      { okStatuses: [404], headers: { Accept: "application/json" } });
-    if (searchData.object !== "error" && Array.isArray(searchData.data) && searchData.data.length > 0) {
-      fuzzyData = searchData.data[0];
-    }
-  }
+  if (fuzzyData.object === "error") fuzzyData = (await buscar(term))[0] || error;
 
   if (fuzzyData.object === "error") { const e = new Error("Carta no encontrada en Magic."); e.code = "notfound"; throw e; }
 
   // 2. Ediciones del nombre oficial (filtradas por idioma si se especifica)
-  const langFilter = getScryfallLangFilter(lang);
+  // Sin filtro, si se encontró por su nombre en otro idioma se muestran las de ese idioma y las inglesas
+  const encontradaEn = fuzzyData.lang && fuzzyData.lang !== "en" ? fuzzyData.lang : null;
+  const langFilter = getScryfallLangFilter(lang) || (encontradaEn ? ` (lang:${encontradaEn} or lang:en)` : "");
   let query = encodeURIComponent(`!"${fuzzyData.name}"${langFilter}`);
   let [data, bulk] = await Promise.all([
     fetchJSON(`https://api.scryfall.com/cards/search?q=${query}&unique=prints`, { okStatuses: [404], headers: { Accept: "application/json" } }),
@@ -569,7 +584,9 @@ async function buscarMagic(nombre, lang = "all") {
     showDeckToast(`No hay impresiones en ${formatLanguageName(lang)}, mostrando todas`, "warn");
   }
 
-  return data.data.map(c => scryfallToCard(c, bulk));
+  const cards = data.data.map(c => scryfallToCard(c, bulk));
+  // Las del idioma en que se leyó la carta, primero
+  return encontradaEn ? [...cards.filter(c => c.lang !== "en"), ...cards.filter(c => c.lang === "en")] : cards;
 }
 
 /** Carta de Scryfall → CardResult con precio. */

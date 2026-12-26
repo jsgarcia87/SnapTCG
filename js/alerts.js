@@ -30,7 +30,8 @@ function loadLocalWatchlist() {
 async function loadWatchlist() {
   if (!cloudReady()) { watchlist = loadLocalWatchlist(); refreshWatchlistIfStale(); return; }
   if (!sbSession) { watchlist = []; return; }   // el seguimiento es privado: solo con sesión
-  const { data, error } = await sbClient.from("watchlist").select("card_id,card,below,above").eq("owner", sbSession.user.id);
+  const { data, error } = await selectAll((a, b) =>
+    sbClient.from("watchlist").select("card_id,card,below,above").eq("owner", sbSession.user.id).order("card_id").range(a, b));
   if (error) { console.error(error); watchlist = []; return; }
   watchlist = data.map(r => ({ id: r.card_id, card: r.card, below: r.below == null ? null : Number(r.below), above: r.above == null ? null : Number(r.above) }));
 }

@@ -46,6 +46,8 @@ function setGame(juego) {
     : "Ej: Pikachu, Charizard...";
 
   detenerEscaner();
+  cancelarBusqueda();
+  rawSearchResults = [];
   resetUI();
 }
 
@@ -65,7 +67,10 @@ function switchTab(tab) {
   if (tab !== "scanner") detenerEscaner();
 
   if (tab === "home") renderHome();
-  if (tab === "deck") { renderDeckStats(); renderDeckList(); }
+  if (tab === "deck") {
+    if (juegoDelMazo() !== juegoActual) setGame(juegoDelMazo());   // el editor se ve con el juego del mazo abierto
+    syncFormatSelector(); renderDeckStats(); renderDeckList();
+  }
   if (tab === "collection") renderCollection();
 
   try { history.replaceState(null, "", location.pathname + location.search + TAB_HASH[tab]); } catch { /* file:// */ }
@@ -79,7 +84,7 @@ function resetUI() {
   document.getElementById("placeholder").style.display = "flex";
   document.getElementById("spinner-wrap").classList.remove("visible");
   document.getElementById("results-grid").innerHTML = "";
-  document.getElementById("scanner-wrap").style.display = "none";
+  if (!escanerAbierto()) document.getElementById("scanner-wrap").style.display = "none";   // escaneo en serie: la cámara sigue a la vista
   document.getElementById("btn-back").style.display = "none";
   document.getElementById("error-box").style.display = "none";
   window._currentCard = null;
@@ -100,7 +105,7 @@ function mostrarError(err) {
   const sinResultados = e.code === "notfound";
   const red = e.code === "network";
   document.getElementById("error-title").textContent = sinResultados ? "Sin resultados"
-    : red ? "Servicio de precios no disponible" : "No se pudo completar la búsqueda";
+    : red ? (navigator.onLine === false ? "Sin conexión" : "No se pudo conectar") : "No se pudo completar la búsqueda";
   document.getElementById("error-text").textContent = (e.message || "Error de conexión.") +
     (red ? " Revisa tu conexión e inténtalo de nuevo." : sinResultados ? " Prueba con otro nombre o con el nombre en inglés." : "");
   document.getElementById("error-retry").style.display = sinResultados ? "none" : "";
@@ -150,6 +155,8 @@ function setSearchFilter(type, val) {
   }
 }
 
+const ordenaPorPrecio = () => searchFilters.sort.startsWith("price");
+
 function filterAndSortCards(cards) {
   let list = [...cards];
 
@@ -167,10 +174,10 @@ function filterAndSortCards(cards) {
   if (searchFilters.finish !== "all") {
     list = list.filter(c => {
       if (searchFilters.finish === "holo") {
-        return c.variants?.holo || (c.precioFoil != null && c.precioFoil > 0) || c.finishes?.includes("foil");
+        return !!c.variants?.holo;
       }
       if (searchFilters.finish === "normal") {
-        return c.variants?.normal !== false || c.finishes?.includes("nonfoil");
+        return c.variants?.normal !== false;
       }
       if (searchFilters.finish === "reverse") {
         return c.variants?.reverse;
@@ -179,11 +186,12 @@ function filterAndSortCards(cards) {
     });
   }
 
-  // Ordenación
-  if (searchFilters.sort === "price-desc") {
-    list.sort((a, b) => (getCardActivePrice(b) || 0) - (getCardActivePrice(a) || 0));
-  } else if (searchFilters.sort === "price-asc") {
-    list.sort((a, b) => (getCardActivePrice(a) || 999999) - (getCardActivePrice(b) || 999999));
+  // Ordenación (en euros si hay cambio; las cartas sin precio, al final)
+  if (ordenaPorPrecio()) {
+    const signo = searchFilters.sort === "price-desc" ? -1 : 1;
+    const valor = c => { const p = getCardActivePrice(c); return p == null ? null : toEur(p, c.moneda) ?? p; };
+    list = list.map(c => ({ c, v: valor(c) }))
+      .sort((a, b) => (a.v == null) - (b.v == null) || (a.v == null ? 0 : signo * (a.v - b.v))).map(x => x.c);
   } else if (searchFilters.sort === "name-asc") {
     list.sort((a, b) => a.nombre.localeCompare(b.nombre));
   }
@@ -219,7 +227,8 @@ function actualizarPrecioEnLista(carta) {
   }
 }
 
-function renderizarLista(resultados) {
+/** `abrirUnica`: si la búsqueda da una sola carta, abre su ficha en vez de una lista de una. */
+function renderizarLista(resultados, abrirUnica = false) {
   document.getElementById("spinner-wrap").classList.remove("visible");
   document.getElementById("placeholder").style.display = "none";
   document.getElementById("btn-back").style.display = "none";
@@ -228,7 +237,7 @@ function renderizarLista(resultados) {
   const grid = document.getElementById("results-grid");
   grid.innerHTML = "";
 
-  if (resultados.length === 1 && rawSearchResults.length === 1) { 
+  if (abrirUnica && resultados.length === 1 && rawSearchResults.length === 1) { 
     seleccionarCarta(0); 
     return; 
   }
@@ -241,7 +250,7 @@ function renderizarLista(resultados) {
 
   resultados.forEach((carta, index) => {
     const inDeckCount = getCardCountInDeck(carta.id);
-    const isHolo = carta.variants?.holo || (carta.precioFoil != null && carta.precioFoil > 0);
+    const isHolo = !!carta.variants?.holo && !carta.variants?.normal;   // solo si no existe en normal
     const isReverse = carta.variants?.reverse && !carta.variants?.holo;
     const langBadge = formatLanguageBadge(carta.lang);
     const langName = formatLanguageName(carta.lang);
@@ -297,7 +306,7 @@ function pintarVariantesModal(carta) {
   if (vObj.normal !== false) {
     variants.push({ key: "normal", label: "Normal", isFoil: false });
   }
-  if (vObj.holo || carta.precioFoil > 0) {
+  if (vObj.holo || (!carta.variants && carta.precioFoil > 0)) {
     variants.push({ key: "holo", label: "Holofoil", isFoil: true });
   }
   if (vObj.reverse) {
@@ -429,9 +438,11 @@ function pintarPrecioModal(carta) {
   }
 
   // Estadísticas Mín / Media / Máx de mercado estilo Collectr
-  if (lowEl) lowEl.textContent = carta.marketLow ? formatMoney(carta.marketLow, carta.moneda) : "—";
-  if (midEl) midEl.textContent = carta.marketMid ? formatMoney(carta.marketMid, carta.moneda) : (activePrice ? formatMoney(activePrice, carta.moneda) : "—");
-  if (highEl) highEl.textContent = carta.marketHigh ? formatMoney(carta.marketHigh, carta.moneda) : "—";
+  const esFoil = columnaPrecio(carta) === "foil";   // mínimo, media y máximo del acabado elegido
+  const low = esFoil ? carta.marketLowFoil : carta.marketLow;
+  if (lowEl) lowEl.textContent = low ? formatMoney(low, carta.moneda) : "—";
+  if (midEl) midEl.textContent = carta.marketMid && !esFoil ? formatMoney(carta.marketMid, carta.moneda) : (activePrice ? formatMoney(activePrice, carta.moneda) : "—");
+  if (highEl) highEl.textContent = carta.marketHigh && !esFoil ? formatMoney(carta.marketHigh, carta.moneda) : "—";
 
   let html = "";
   if (carta.errorPrecio) {
@@ -454,7 +465,7 @@ function pintarPrecioModal(carta) {
   pintarEnlacesModal(carta);
 
   const box = document.getElementById("price-chart");
-  if (activePrice != null && box.dataset.cardId !== carta.id) cargarHistorialModal(carta, 90);
+  if (activePrice != null && box.dataset.cardId !== claveHistorial(carta)) cargarHistorialModal(carta, 90);
   else if (activePrice == null && !(carta.preciosCargados === false)) { box.innerHTML = ""; box.dataset.cardId = ""; }
 }
 
@@ -471,21 +482,26 @@ function pintarEnlacesModal(carta) {
 
 let modalHist = { id: null, pts: [] };
 
+/** Cada acabado tiene su gráfica: normal y foil no comparten histórico. */
+const claveHistorial = (carta) => `${carta.id}~${columnaPrecio(carta)}`;
+
 async function cargarHistorialModal(carta, days = 90) {
   const box = document.getElementById("price-chart");
-  box.dataset.cardId = carta.id;
+  const clave = claveHistorial(carta), vigente = () => window._currentCard === carta && claveHistorial(carta) === clave;
+  box.dataset.cardId = clave;
   box.innerHTML = `<div class="an-muted">Cargando histórico…</div>`;
   let pts;
   try { pts = await loadCardHistory(carta, 365); }
-  catch { if (window._currentCard === carta) box.innerHTML = ""; return; }
-  if (window._currentCard !== carta) return;
-  modalHist = { id: carta.id, pts };
+  catch { if (vigente()) box.innerHTML = ""; return; }
+  if (!vigente()) return;
+  modalHist = { id: clave, pts };
   // Magic no trae tendencia de la API: se calcula con el histórico propio
   if (carta.tipo === "magic") {
     const t = trendFromHistory(pts);
     if (t && (t.d7 != null || t.d30 != null)) {
-      carta.tendencia = t;
-      collection.forEach(e => { if (e.card.id === carta.id) e.card.tendencia = t; });   // para «lo que más se mueve» y las alertas
+      const guardar = c => { if (columnaPrecio(carta) === "foil") c.variantTrends = { ...c.variantTrends, holo: t }; else c.tendencia = t; };
+      guardar(carta);
+      collection.forEach(e => { if (e.card.id === carta.id) guardar(e.card); });   // para «lo que más se mueve» y las alertas
       pintarPrecioModal(carta);
     }
   }
@@ -494,7 +510,7 @@ async function cargarHistorialModal(carta, days = 90) {
 
 function pintarGraficoModal(carta, days) {
   const box = document.getElementById("price-chart");
-  const pts = modalHist.id === carta.id ? modalHist.pts : [];
+  const pts = modalHist.id === claveHistorial(carta) ? modalHist.pts : [];
   const visibles = pts.filter(p => p.day >= sinceDay(days));
   if (pts.length < 2 || visibles.length < 2) {
     box.innerHTML = `<div class="an-muted">${pts.length < 2
@@ -636,11 +652,13 @@ async function guardarCosteActual() {
 }
 
 function closeModal() {
+  const habiaFicha = document.body.classList.contains("modal-open");
   document.getElementById("card-detail-modal").classList.remove("active");
   document.getElementById("modal-overlay").classList.remove("active");
   document.body.classList.remove("modal-open");
   if (focoPrevio && document.body.contains(focoPrevio)) focoPrevio.focus();
   focoPrevio = null;
+  if (habiaFicha) reanudarEscaneo();   // en el escaneo en serie, cerrar la ficha pasa a la siguiente carta
 }
 
 document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeModal(); });
@@ -672,10 +690,11 @@ function volverALista() {
 // ─────────────────────────────────────────────
 function añadirAHistorial(carta) {
   // Only add if not already the last one (avoid duplicates on re-clicks)
-  if (sesionCartas.length > 0 && sesionCartas[sesionCartas.length - 1].id === carta.id) return;
+  if (sesionCartas.length > 0 && sesionCartas[sesionCartas.length - 1].id === carta.id) return false;
   
   sesionCartas.push(carta);
   actualizarVistaHistorial();
+  return true;
 }
 
 function actualizarVistaHistorial() {
@@ -691,27 +710,31 @@ function actualizarVistaHistorial() {
   contenedor.style.display = "block";
   lista.innerHTML = "";
 
-  const recientes = [...sesionCartas].reverse().slice(0, 5);
+  const recientes = [...sesionCartas].reverse().slice(0, 10);
   recientes.forEach(c => {
     
     const item = document.createElement("div");
     item.className = "history-item";
+    item.setAttribute("role", "button");
+    item.setAttribute("tabindex", "0");
+    item.onclick = () => abrirDetalle(c);
+    item.onkeydown = (e) => { if (e.key === "Enter") abrirDetalle(c); };
     item.innerHTML = `
       <img src="${esc(c.imagenThumb)}" alt="" style="width:32px; height:44px; border-radius:4px; object-fit:cover;">
       <div style="flex:1; min-width:0;">
         <p style="font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(c.nombre)}</p>
-        <p style="font-size:10px; color:var(--text-muted);">${c.precio != null ? formatMoney(c.precio, c.moneda) : "Sin precio"}</p>
+        <p style="font-size:10px; color:var(--text-muted);">${c.preciosCargados === false ? "Cargando precio…" : formatMoney(getCardActivePrice(c), c.moneda) || "Sin precio"}</p>
       </div>
     `;
     lista.appendChild(item);
   });
   
-  totalBadge.textContent = formatValue(sumValue(recientes.map(card => ({ card, qty: 1 }))));
+  totalBadge.textContent = formatValue(sumValue(sesionCartas.map(card => ({ card, qty: 1 }))));
 }
 
 function exportarLista() {
   if (sesionCartas.length === 0) return;
-  const txt = sesionCartas.map(c => `${c.nombre} (${c.set}) — ${c.precio != null ? formatMoney(c.precio, c.moneda) : "sin precio"}`).join("\n");
+  const txt = sesionCartas.map(c => `${c.nombre} (${c.set}) — ${formatMoney(getCardActivePrice(c), c.moneda) || "sin precio"}`).join("\n");
   const ok = () => showDeckToast("Lista copiada al portapapeles", "success");
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(ok, () => showDeckToast("No se pudo copiar la lista", "warn"));
   else showDeckToast("Tu navegador no permite copiar", "warn");
@@ -720,15 +743,27 @@ function exportarLista() {
 // ─────────────────────────────────────────────
 //  SEARCH EXECUTION
 // ─────────────────────────────────────────────
-async function ejecutarBusqueda() {
+let busquedaActual = 0;   // solo la última búsqueda puede pintar: una lenta no pisa a la siguiente
+function cancelarBusqueda() { busquedaActual++; }
+
+/**
+ * Busca lo que haya en el buscador.
+ * @param {object} [opts]
+ * @param {boolean} [opts.escaneo] viene de la cámara: no la cierra, y si reconoce la carta la apunta sin abrir la ficha
+ * @param {object} [opts.scanCtx] diseño y número leídos con la cámara, para elegir la edición
+ * @returns {Promise<"reconocida"|"elegir"|"notfound"|"error"|null>} null si otra búsqueda la ha sustituido
+ */
+async function ejecutarBusqueda({ escaneo = false, scanCtx = null } = {}) {
   const nombre = document.getElementById("search-input").value.trim();
-  if (!nombre) return;
-  
+  if (!nombre) return null;
+  if (!escaneo && escanerAbierto()) detenerEscaner();   // si escribe, ya no está escaneando
+
+  const id = ++busquedaActual, vigente = () => id === busquedaActual;
   mostrarCargando(`Buscando "${nombre}"...`);
   try {
     let resultados = await buscarCartas(nombre, juegoActual, searchFilters.lang);
+    if (!vigente()) return null;
     // Escaneo con cámara: ordena por parecido de diseño y número de coleccionista
-    const scanCtx = window._scanContext; window._scanContext = null;
     let reconocida = false;
     if (scanCtx) {
       try {
@@ -736,24 +771,38 @@ async function ejecutarBusqueda() {
         const r = await ordenarPorEscaneo(resultados, scanCtx);
         resultados = r.cards; reconocida = r.confident;
       } catch (e) { console.warn("No se pudo comparar el diseño:", e); }
+      if (!vigente()) return null;
     }
     rawSearchResults = resultados;
-    const filtrados = filterAndSortCards(resultados);
-    renderizarLista(filtrados);
-    if (reconocida) { showDeckToast("Carta reconocida por diseño y número", "success"); abrirDetalle(resultados[0], true); }
+    const alActualizar = (c) => {
+      if (sesionCartas.includes(c)) actualizarVistaHistorial();
+      if (vigente()) actualizarPrecioEnLista(c);
+    };
+
+    if (escaneo && reconocida) {
+      resetUI();
+      document.getElementById("placeholder").style.display = "none";
+      if (añadirAHistorial(resultados[0])) showDeckToast(`Apuntada: ${resultados[0].nombre} · ${resultados[0].set}`, "success");
+      hidratarPrecios([resultados[0]], alActualizar);
+      return "reconocida";
+    }
+
+    renderizarLista(filterAndSortCards(resultados), true);
     if (resultados[0]?.enCache) showDeckToast("Sin conexión: resultados guardados", "warn");
     if (searchFilters.lang !== "all" && resultados.length > 0 && resultados.every(c => !matchCardLang(c.lang, searchFilters.lang))) {
       showDeckToast(`Cartas en ${formatLanguageName(searchFilters.lang)} no encontradas, mostrando en ${formatLanguageName(resultados[0].lang)}`, "info");
     }
-    hidratarPrecios(resultados, (c) => {
-      actualizarPrecioEnLista(c);
-      if (window._currentCard && window._currentCard.id === c.id) {
-        pintarVariantesModal(c);
-        pintarPrecioModal(c);
-      }
+    const faltaban = resultados.some(c => c.preciosCargados === false);
+    hidratarPrecios(resultados, alActualizar).then(() => {
+      // En Pokémon los precios llegan después que las cartas: hasta tenerlos todos no se puede ordenar por precio
+      if (faltaban && vigente() && resultados.length > 1 && ordenaPorPrecio()) renderizarLista(filterAndSortCards(resultados));
     });
+    return "elegir";
   } catch (err) {
+    if (!vigente()) return null;
+    if (escaneo && err.code === "notfound") { resetUI(); document.getElementById("placeholder").style.display = "none"; return "notfound"; }
     mostrarError(err);
+    return "error";
   }
 }
 

@@ -7,9 +7,9 @@ Este documento sirve como manual de referencia técnico, arquitectónico y opera
 ## 1. Visión General del Proyecto
 
 - **Nombre del Producto:** Kard Lume (repositorio SnapTCG)
-- **Versión Actual:** 3.17.0
+- **Versión Actual:** 3.18.0
 - **Autor / Estudio:** Sangar Studio
-- **Propósito:** Herramienta web móvil y de escritorio (multi-dispositivo) de alto rendimiento para jugadores y coleccionistas de Trading Card Games (TCG). Permite escanear cartas físicas mediante la cámara con OCR continuo multilingüe (Chino Simplificado y Tradicional, Japonés, Coreano, Español, Inglés), consultar precios en tiempo real desde APIs públicas, gestionar colecciones con estética inspirada en el diseño oficial de Figma (Kard Lume Pro) y Collectr, y construir mazos competitivos con validación estricta de reglas de formato (Pokémon Standard, Magic Standard y Commander).
+- **Propósito:** Herramienta web móvil y de escritorio (multi-dispositivo) de alto rendimiento para jugadores y coleccionistas de Trading Card Games (TCG). Permite escanear cartas físicas mediante la cámara con OCR continuo multilingüe (Chino Simplificado y Tradicional, Japonés, Coreano, Español, Inglés), consultar precios de mercado desde APIs públicas (los de la colección se actualizan una vez al día), gestionar colecciones con estética inspirada en el diseño oficial de Figma (Kard Lume Pro) y Collectr, y construir mazos competitivos con validación estricta de reglas de formato (Pokémon Standard, Magic Standard y Commander).
 - **Filosofía Técnica:** **Vanilla Web Stack puro (Zero-Build)**. Sin compiladores, sin bundlers pesados, sin TypeScript o frameworks SPA como React/Vue. Todo se ejecuta directamente en el navegador con HTML5 semántico, CSS3 moderno con variables y JavaScript modular (ES6+).
 
 ---
@@ -98,7 +98,9 @@ SnapTCG/
    - `applyPokemonPricing` / `applyScryfallPricing`:
      - Rellenan precios principales (`precio`, `precioFoil`, `moneda`, `fuente`, `actualizado`, `consultado`, `tendencia`).
      - Desglosan cotizaciones específicas por variante en `card.variantPrices`: `normal`, `holo`, `reverse`, `firstEdition`.
-     - Calculan estadísticas de mercado (`marketLow`, `marketMid`, `marketHigh`).
+     - `columnaPrecio(card, variante)` decide de dónde sale cada acabado: `"base"`, `"foil"` o `null` (la fuente no lo distingue). En Pokémon, el `-holo` de Cardmarket es la **reverse**. Precio, tendencia, histórico y gráfica pasan por ella.
+     - `applyScryfallRules` guarda lo que usan las reglas de mazo: `legal`, `colorIdentity`, `maxCopias`, `comandante`, `companero`.
+     - Calculan estadísticas de mercado (`marketLow`, `marketLowFoil`, `marketMid`, `marketHigh`).
    - Helpers de precios:
      - `getCardActivePrice(card, variantKey)`: obtiene el precio de la variante seleccionada o activa.
      - `getCardActiveTrend(card, variantKey)`: obtiene la tendencia correspondiente a la variante.
@@ -127,7 +129,8 @@ SnapTCG/
    - `buscarCartas(nombre, juego, lang)`: enrutador con caché por juego e idioma (`search:${juego}:${lang}:${nombre}`).
 
 3. **`js/scanner.js`**:
-   - `iniciarEscaner()` / `detenerEscaner()`: Gestiona `navigator.mediaDevices.getUserMedia` (`facingMode: { ideal: facingMode }`, resolución ideal 1920x1080 con fallback a 1280x720) y conmutación automática de pestaña activa a `#tab-scanner`.
+   - `iniciarEscaner()` / `detenerEscaner()`: Gestiona `navigator.mediaDevices.getUserMedia` (`facingMode: { ideal: facingMode }`, resolución ideal 1920x1080 con fallback a 1280x720) y conmutación automática de pestaña activa a `#tab-scanner`. `scanSession` cambia al abrir y al cerrar: tras cada `await` hay que comprobar que la sesión sigue vigente o la cámara puede quedarse encendida.
+   - Escaneo en serie: `dispararExitoEscaneo()` llama a `ejecutarBusqueda({ escaneo: true, scanCtx })` sin cerrar la cámara y `reanudarEscaneo()` pasa a la siguiente carta (sola si se reconoce o no existe; al cerrar la ficha o con «Seguir escaneando» si hay que elegir).
    - `initOcrWorker(forceLang)`: Carga bajo demanda modelos lingüísticos optimizados (`chi_sim+chi_tra+eng`, `jpn+eng`, `kor+eng`, `spa+eng`) con comprobación de seguridad de carga CDN de Tesseract y modo de segmentación `PSM.AUTO` para separar líneas de título y evoluciones.
    - `setScannerLanguage(lang)` / `syncScannerLanguage(filterLang)`: Control y sincronización bidireccional entre la cámara y la barra de filtros de idioma (`.scanner-lang-bar`).
    - `calculateSharpness(gray, w, h)`: Filtro Laplaciano 3x3 de nitidez calibrado (`MOTION_THRESHOLD = 65`) que detecta desenfoque por movimiento sin descartar cartas con fondos lisos o contraste suave.
@@ -146,9 +149,11 @@ SnapTCG/
 4. **`js/deckbuilder.js`**:
    - Reglas de juego (`DECK_RULES`):
      - **Pokémon Standard**: 60 cartas exactas, máx. 4 copias de la misma carta (excepto energías básicas).
-     - **Magic Standard**: 60 cartas exactas, máx. 4 copias (excepto tierras básicas).
+     - **Magic Standard**: mínimo 60 cartas, sin máximo (`max: null`), máx. 4 copias (excepto tierras básicas).
      - **Magic Commander / EDH**: 100 cartas exactas, máx. 1 copia (singleton, excepto tierras básicas).
-   - `getRules()`: Devuelve la regla activa según `juegoActual` y `currentFormat`, con fallback a `standard`.
+   - `juegoDelMazo()`: juego del mazo abierto (lo fija su primera carta). En el editor y el análisis se usa este, no `juegoActual`.
+   - `getRules()` / `rulesOf(juego, formato)`: regla activa, con fallback a `standard`.
+   - `checkDeck(cards, juego, formato)`: función pura que devuelve `{ errores, avisos, sinDatos }`. Verde solo si los tres están vacíos. No comprueba AS TÁCTICO, compañeros de comandante concretos ni banquillo.
    - `isUnlimited(card, juego)`: Identifica tierras y energías básicas permitidas sin límite. Magic: `typeLine` con "Basic ... Land" o nombre exacto en `BASIC_LANDS` (admite prefijo `Snow-Covered`). Pokémon: `supertype === "Energy"` con subtipo `Basic`, o nombre exacto en `BASIC_ENERGIES` (fallback para mazos antiguos sin `supertype`).
    - `addCardToDeck(card, juego)` y `removeCardFromDeck(cardId, all)`: Mutación y control de límites del mazo actual (`currentDeck`).
    - `renderDeckStats()`, `renderDeckList()`, `renderDeckLibrary()`: Pintan estadísticas, lista del mazo y biblioteca guardada.
@@ -188,7 +193,7 @@ SnapTCG/
      - `setSearchFilter(tipo, valor)`: actualiza filtros y refresca vista o dispara búsqueda multilingüe si cambia el idioma.
      - `filterAndSortCards(cards)`: aplica filtros de acabado y ordenación (relevancia, precio descendente/ascendente, alfabético).
    - **Detalle de Carta Estilo Collectr**:
-     - `pintarVariantesModal(carta)`: renderiza botones interactivos de variante (`.variant-pill`) con precio en tiempo real por cada acabado detectado.
+     - `pintarVariantesModal(carta)`: renderiza botones interactivos de variante (`.variant-pill`) con el precio de cada acabado detectado.
      - `selectCardVariant(key)`: conmuta la variante activa (`normal`, `holo`, `reverse`, `firstEdition`) recalculando precio, gráfica y brillo holo.
      - `pintarIdiomaModal(carta)`: selector interactivo de idioma (`.lang-picker` / `.lang-pill`) para cambiar y persistir el idioma de la carta (`EN`, `ES`, `JA`, `ZH-CN`, `ZH-TW`, `KO`, `FR`, `DE`, `IT`, `PT`).
      - `selectCardLanguage(code)`: actualiza el idioma activo de la carta, su badge, chips y posesión.
@@ -252,6 +257,10 @@ interface CardResult {
   variantPrices?: Record<string, number | null>;
   variantTrends?: Record<string, { d7: number | null; d30: number | null }>;
   marketLow?: number | null;
+  marketLowFoil?: number | null;
+  // Datos para las reglas de mazo:
+  legal?: { standard?: string | boolean; commander?: string; expanded?: boolean };  // Magic: texto de Scryfall; Pokémon: booleano por edición
+  colorIdentity?: string[]; maxCopias?: number; comandante?: boolean; companero?: boolean;  // (Magic)
   marketMid?: number | null;
   marketHigh?: number | null;
 }
@@ -262,6 +271,7 @@ interface CardResult {
 interface DeckEntry {
   card: CardResult;
   qty: number;
+  commander?: true;   // solo en formato commander
 }
 
 interface Deck {
@@ -423,7 +433,7 @@ Orden de prioridad sugerido: 1) Tendencias de precio (`avg7`/`avg30` de Cardmark
 - **Escritorio en móvil**: si Chrome tiene «Sitio para ordenador», el ancho de página es ~980 px y se muestra el diseño de escritorio; `avisarModoEscritorio()` (app.js) lo detecta (táctil + pantalla ≤ 500 px + ancho ≥ 900 px) y muestra un aviso para desactivarlo.
 - **Escapado**: todo texto de APIs/usuario que va a `innerHTML` debe pasar por `esc()` (definida en stats.js); ya se aplica en búsqueda, colección, editor y biblioteca de mazos.
 - **Dos hojas de estilo**: `design.css` sobrescribe partes de `style.css` (p. ej. `.bottom-nav` quedó sin uso, `.search-container` y varios estilos del modal antiguo). Pendiente consolidarlas en una sola.
-- **Pruebas automáticas parciales**: `node --test tests/*.test.mjs` (sin dependencias) cubre búsqueda Pokémon, precios de Magic, colección y mazos. El escáner y la interfaz se validan a mano en navegador.
+- **Pruebas automáticas parciales**: `node --test tests/*.test.mjs` (sin dependencias) cubre búsqueda, precios, colección, mazos, reglas y el ciclo de vida del escáner con una cámara simulada. El OCR y la interfaz se validan a mano en navegador.
 - **SDK de TCGdex**: `card.list()` solo filtra con un objeto `Query`; con un objeto normal devuelve el catálogo entero. Las búsquedas van por REST (`tcgdexListar`, `tcgdexFichas`). Tampoco usar `setLang()` seguido de peticiones en paralelo: el idioma es global.
 - **`.DS_Store` commiteado**: ya está en `.gitignore`, pero el archivo sigue en el repositorio; elimínalo con `git rm --cached .DS_Store`.
 - **Nube sin probar contra Supabase real**: la lógica se probó con un cliente simulado; falta una prueba de extremo a extremo con un proyecto real.
