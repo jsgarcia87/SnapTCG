@@ -192,6 +192,13 @@ function syncScannerLanguage(filterLang) {
   }
 }
 
+/** Muestra u oculta el visor. Con él abierto se esconde el buscador (y la cabecera en móvil). */
+function mostrarEscaner(visible) {
+  const wrap = document.getElementById('scanner-wrap');
+  if (wrap) wrap.style.display = visible ? 'block' : 'none';
+  document.body.classList.toggle('scanning', visible);
+}
+
 /**
  * Inicia la cámara y el bucle de auto-escaneo
  */
@@ -204,7 +211,8 @@ async function iniciarEscaner() {
   cancelarBusqueda();
   resetUI();
   document.getElementById('placeholder').style.display = 'none';
-  document.getElementById('scanner-wrap').style.display = 'block';
+  mostrarEscaner(true);
+  document.getElementById('scanner-hint').textContent = `Encaja la carta de ${juegoActual === 'magic' ? 'Magic' : 'Pokémon'} entera`;
 
   // Sincronizar píldoras con el idioma activo
   const activeLang = getActiveScannerLang();
@@ -313,8 +321,7 @@ function detenerEscaner() {
   torchActive = false;
   actualizarBotonLinterna(false, false);
 
-  const wrap = document.getElementById('scanner-wrap');
-  if (wrap) wrap.style.display = 'none';
+  mostrarEscaner(false);
 
   const results = document.getElementById('results-grid');
   const spinner = document.getElementById('spinner-wrap');

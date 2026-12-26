@@ -153,7 +153,7 @@ function alertsHtml() {
       <p class="hpc-empty-desc">${watchlist.length ? `Siguiendo ${watchlist.length} carta(s). ` : ""}Abre una carta y pulsa «Seguir» para fijar un precio objetivo.</p></div>`;
   }
   return ctrl + list.map(a => `
-    <div class="alert-row-item alert-${a.tipo}" onclick="${a.open}" onkeydown="if(event.key==='Enter'){${a.open}}" role="button" tabindex="0">
+    <div class="alert-row-item alert-${a.tipo}" onclick="${a.open}" role="button" tabindex="0">
       <img src="${esc(a.card.imagenThumb || "")}" alt="" class="rc-thumb" loading="lazy">
       <div class="rc-info"><span class="rc-name">${esc(a.card.nombre)}</span>
         <span class="rc-set"><strong>${ALERT_LABEL[a.tipo]}:</strong> ${esc(a.texto)}</span></div>
