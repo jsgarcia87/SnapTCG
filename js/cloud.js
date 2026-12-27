@@ -228,6 +228,17 @@ async function collectionRemove(encodedKey) {
   if (removed) collection.splice(i, 1); else entry.qty--;
   await persistCollectionEntry(entry, removed);
   renderCollection();
+  if (removed) showDeckToast(`${entry.card.nombre} fuera de tu colección`, "warn", () => recuperarEntrada(entry, i));
+}
+
+/** Deshace el borrado de una fila, con su coste. */
+async function recuperarEntrada(entry, i) {
+  if (!canEditCollection()) return;
+  let fila = collection.find(e => e.key === entry.key);
+  if (fila) fila.qty += entry.qty;
+  else collection.splice(i, 0, fila = entry);
+  await persistCollectionEntry(fila, false);
+  renderCollection();
 }
 
 /** Fija el coste por carta (€) de una fila de la colección; null lo borra. */
@@ -357,16 +368,16 @@ function paintValueChart() {
   }
   const t = trendFromHistory(all);
   box.innerHTML = `${rangePills(valueRange, [30, 90, 365], "setValueRange")}
-    ${lineChart(pts, { moneda, label: "Valor de la colección" })}
+    ${lineChart(pts, { moneda, label: "Valor de la colección", width: box.clientWidth })}
     <div class="an-muted">Hoy <strong>${esc(formatMoney(pts[pts.length - 1].v, moneda))}</strong>
       ${t && t.d7 != null ? ` · 7 d ${trendBadge(t.d7) || "<span class='trend'>= estable</span>"}` : ""}
       ${t && t.d30 != null ? ` · 30 d ${trendBadge(t.d30) || "<span class='trend'>= estable</span>"}` : ""}</div>`;
 }
 
 async function renderValueChart() {
+  if (!cloudReady() && collection.length) recordValueSnapshot(collection);   // también sin la gráfica a la vista
   const box = document.getElementById("value-chart");
   if (!box) return;
-  if (!cloudReady() && collection.length) recordValueSnapshot(collection);
   // En la nube el histórico lo escribe el trabajo diario: basta con pedirlo cada 5 min por dueño
   const owner = cloudReady() ? collectionOwner() : "local";
   if (cloudReady() && valueRows && valueRowsOwner === owner && Date.now() - valueRowsAt < 300e3) { paintValueChart(); return; }
@@ -512,6 +523,23 @@ function copyCollectionLink() {
   navigator.clipboard?.writeText(url).then(() => showDeckToast("Enlace copiado", "success"));
 }
 
+let collectionTab = "cards", collectionPanel = null;   // pestaña y desplegable abiertos
+
+function showCollectionTab(tab) {
+  collectionTab = tab;
+  renderCollection();
+  document.getElementById("col-tab-" + tab)?.focus();
+}
+
+/** Abre un desplegable (filtros u opciones) y cierra el otro. */
+function toggleCollectionPanel(panel) {
+  collectionPanel = collectionPanel === panel ? null : panel;
+  for (const p of ["filtros", "opciones"]) {
+    document.getElementById("col-panel-" + p).hidden = collectionPanel !== p;
+    document.getElementById("col-btn-" + p).setAttribute("aria-expanded", collectionPanel === p);
+  }
+}
+
 function setCollectionFilter(key, value) {
   collectionFilter[key] = value;
   renderCollection();
@@ -522,8 +550,7 @@ function renderCollection() {
   if (!root) return;
 
   const editable = canEditCollection();
-  const mode = !cloudConfigured() ? "Modo demo · guardado solo en este navegador"
-    : sbSession ? "Sesión iniciada · los cambios se publican"
+  const mode = sbSession ? "Sesión iniciada · los cambios se publican"
     : "Colección pública · solo lectura";
 
   let auth = "";
@@ -594,8 +621,11 @@ function renderCollection() {
     ["it", "IT"]
   ].map(([k, l]) => `<button class="filter-pill ${collectionFilter.lang === k ? "active" : ""}" onclick="setCollectionFilter('lang','${k}')">${l}</button>`).join("");
 
+  const analisis = collectionTab === "analysis" && collection.length > 0;
+  const filtrosActivos = ["game", "finish", "lang"].filter(k => collectionFilter[k] !== "all").length;
+
   root.innerHTML = `
-    <div class="col-mode">${esc(mode)}</div>
+    ${cloudConfigured() ? `<div class="col-mode">${esc(mode)}</div>` : "" /* en modo demo ya lo dice la cabecera */}
     ${auth}
     
     <!-- Hero Portfolio Card estilo Collectr -->
@@ -607,6 +637,7 @@ function renderCollection() {
           ? `<p class="phc-pl ${pnl.ganancia >= 0 ? "pl-up" : "pl-down"}">Invertido ${esc(formatMoney(pnl.invertido, "eur"))} · ${pnl.ganancia >= 0 ? "Ganancia" : "Pérdida"} ${esc(formatPnL(pnl.ganancia, pnl.pct))}${pnl.sinCoste ? ` · ${pnl.sinCoste} sin precio de compra` : ""}</p>`
           : `<p class="phc-pl pl-none">Añade el precio de compra en la ficha de cada carta para ver tu ganancia o pérdida.</p>`}
         ${value.missing ? `<p class="phc-pl pl-none">${value.missing} carta(s) sin precio no están incluidas en el total.</p>` : ""}
+        ${collection.length ? `<p class="phc-fecha ${viejo ? "stale" : ""}">Precios${masAntiguo ? ` de ${timeAgo(masAntiguo)}` : " sin fecha"}${fxNote(value) ? " · " + esc(fxNote(value)) : ""}</p>` : ""}
       </div>
       <div class="phc-stats-grid">
         <div class="phc-stat"><span class="phc-num">${total}</span><span class="phc-lbl">Cartas</span></div>
@@ -616,17 +647,24 @@ function renderCollection() {
       </div>
     </div>
 
-    <div class="an-card"><h3>Dónde está tu valor</h3>${analysisHtml()}</div>
+    ${collection.length ? `<div class="pill-switcher" role="group" aria-label="Vista de la colección">
+      <button class="pill-btn ${analisis ? "" : "active"}" id="col-tab-cards" aria-pressed="${!analisis}" onclick="showCollectionTab('cards')">Cartas</button>
+      <button class="pill-btn ${analisis ? "active" : ""}" id="col-tab-analysis" aria-pressed="${analisis}" onclick="showCollectionTab('analysis')">Análisis</button>
+    </div>` : ""}
 
+    ${analisis ? `
     <div class="an-card"><h3>Evolución del Portfolio</h3><div id="value-chart" class="value-chart"><div class="an-muted">Cargando histórico…</div></div></div>
-
-    <div class="col-prices ${viejo ? "stale" : ""}">
-      <span>Precios${masAntiguo ? ` de ${timeAgo(masAntiguo)}` : " sin fecha"}${fxNote(value) ? " · " + esc(fxNote(value)) : ""}</span>
-      ${editable && collection.length ? `<button class="link-btn" id="btn-refresh-collection" onclick="refreshCollectionPrices()">${HEROICONS.arrowPath} Actualizar precios</button>` : ""}
+    <div class="an-card"><h3>Dónde está tu valor</h3>${analysisHtml()}</div>` : `
+    <div class="col-bar">
+      <div class="search-bar">
+        <input type="search" class="search-input" id="collection-search" placeholder="Buscar en tu colección" aria-label="Buscar en tu colección" value="${esc(collectionFilter.text)}"
+          oninput="collectionFilter.text=this.value; renderCollection(); const i=document.getElementById('collection-search'); i.focus(); i.setSelectionRange(i.value.length,i.value.length);">
+      </div>
+      <button class="dab-btn" id="col-btn-filtros" aria-expanded="${collectionPanel === "filtros"}" aria-controls="col-panel-filtros" onclick="toggleCollectionPanel('filtros')">Filtros${filtrosActivos ? ` (${filtrosActivos})` : ""}</button>
+      <button class="dab-btn" id="col-btn-opciones" aria-expanded="${collectionPanel === "opciones"}" aria-controls="col-panel-opciones" onclick="toggleCollectionPanel('opciones')">Opciones</button>
     </div>
 
-    <!-- Barra de Filtros Collectr dentro de la Colección -->
-    <div class="collectr-filter-bar" style="margin-top: 8px;">
+    <div class="collectr-filter-bar" id="col-panel-filtros" ${collectionPanel === "filtros" ? "" : "hidden"}>
       <div class="filter-group">
         <span class="filter-group-label">Juego:</span>
         ${gamePills}
@@ -653,12 +691,8 @@ function renderCollection() {
       </div>
     </div>
 
-    <div class="search-bar" style="margin: 12px 0 6px;">
-      <input type="search" class="search-input" id="collection-search" placeholder="Filtrar colección por nombre..." value="${esc(collectionFilter.text)}"
-        oninput="collectionFilter.text=this.value; renderCollection(); const i=document.getElementById('collection-search'); i.focus(); i.setSelectionRange(i.value.length,i.value.length);">
-    </div>
-
-    <div class="col-tools">
+    <div class="col-tools" id="col-panel-opciones" ${collectionPanel === "opciones" ? "" : "hidden"}>
+      ${editable && collection.length ? `<button class="dab-btn" id="btn-refresh-collection" onclick="refreshCollectionPrices()">${HEROICONS.arrowPath} Actualizar precios</button>` : ""}
       <button class="dab-btn" onclick="copyCollectionLink()">${HEROICONS.link} Compartir enlace público</button>
       <button class="dab-btn" onclick="exportCollectionCsv()">Exportar CSV</button>
       ${editable ? `<button class="dab-btn" id="btn-import-csv" onclick="document.getElementById('csv-file').click()">Importar CSV</button>
@@ -710,6 +744,6 @@ function renderCollection() {
           </div>
         </article>`;
       }).join("")}
-    </div>`;
+    </div>`}`;
   renderValueChart();
 }

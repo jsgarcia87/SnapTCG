@@ -4,6 +4,30 @@ Todos los cambios notables de este proyecto se documentan en este archivo según
 
 ---
 
+## [3.20.0] - 2026-12-26
+
+Segunda tanda de la auditoría de diseño.
+
+### Colección
+- Tus cartas salen nada más entrar. El análisis pasa a su propia pestaña.
+- Los filtros y las opciones (actualizar precios, compartir, exportar e importar) se abren con un botón cada uno. El de filtros dice cuántos hay activos.
+
+### Inicio
+- El titular dice cuánto ha cambiado el valor de tu colección en el periodo elegido, en vez de «Todo bajo control».
+- La curva del valor pasa a la tarjeta del valor. Antes salía en la de ganancias, donde no correspondía.
+- «Lo que más se mueve» ya no lleva una barra que medía el precio. Si nada ha cambiado más de un 1 %, lo dice en vez de enseñar las cartas más caras.
+- La barra de «Total cartas» ya no cuenta dos veces las holo.
+- Un solo botón «Escanear». Desaparecen el banner, la tarjeta del menú y «Añadir carta», que abría la cámara sin avisar.
+
+### Deshacer
+- «Nuevo», cargar otro mazo con cambios sin guardar, y quitar la última copia de una carta del mazo o de la colección se pueden deshacer durante 7 segundos.
+
+### Gráficas y color
+- Las gráficas se dibujan a su ancho real: los números miden siempre lo mismo y la curva no los pisa.
+- Elegir Magic ya no cambia el color de botones, gráficas ni ganancias. Solo tiñe el fondo y su selector.
+
+---
+
 ## [3.19.0] - 2026-12-26
 
 Primera tanda de la auditoría de diseño.

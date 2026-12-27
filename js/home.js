@@ -11,9 +11,9 @@ function irANuevoMazo() { switchTab("deck"); newDeck(); showDeckTab("editor"); }
 function abrirMazo(idx) { switchTab("deck"); loadDeck(idx); }
 
 const HOME_RANGES = {
-  all: { dias: 365, label: "Todos", corto: "desde el inicio" },
-  "30d": { dias: 30, label: "30 días", corto: "30 d" },
-  "7d": { dias: 7, label: "7 días", corto: "7 d" }
+  all: { dias: 365, label: "Todos", corto: "desde el inicio", antes: "al empezar" },
+  "30d": { dias: 30, label: "30 días", corto: "30 d", antes: "hace 30 días" },
+  "7d": { dias: 7, label: "7 días", corto: "7 d", antes: "hace 7 días" }
 };
 let activeHomeRange = "all";
 let homeValueRows = [];   // histórico ya cargado: cambiar de rango no lo vuelve a pedir
@@ -36,14 +36,24 @@ function homeRangeData(rows, range) {
   return { pts, pct: pct ?? null };
 }
 
-/** Pinta la variación y la gráfica del Inicio en el rango elegido. */
+/** Titular del Inicio: lo que ha cambiado el valor, sin adornos. */
+function titularHome(pct, antes) {
+  if (!collection.length) return "Empieza tu colección";
+  if (pct == null) return "Tu colección";
+  const p = Math.abs(pct).toFixed(1).replace(".", ",").replace(",0", "");
+  return p === "0" ? `Tu colección vale lo mismo que ${antes}` : `Tu colección vale un ${p} % ${pct > 0 ? "más" : "menos"} que ${antes}`;
+}
+
+/** Pinta el titular, la variación y la gráfica del Inicio en el rango elegido. */
 function pintarRangoHome() {
-  const { corto } = HOME_RANGES[activeHomeRange];
+  const { corto, antes } = HOME_RANGES[activeHomeRange];
   const { pts, pct } = homeRangeData(homeValueRows, activeHomeRange);
+  const titular = document.getElementById("home-title");
+  if (titular) titular.textContent = titularHome(pct, antes);
   const trend = document.getElementById("home-hero-trend");
   if (trend) {
     trend.hidden = pct == null;
-    trend.textContent = pct == null ? "" : `${pct >= 0 ? "+" : "−"}${Math.abs(pct).toFixed(1)}% ${corto}`;
+    trend.textContent = pct == null ? "" : `${pct >= 0 ? "+" : "−"}${Math.abs(pct).toFixed(1).replace(".", ",")} % ${corto}`;
     trend.className = pct >= 0 ? "trend-tag-green" : "trend-tag-red";
   }
   const spark = document.getElementById("home-spark");
@@ -52,18 +62,18 @@ function pintarRangoHome() {
 }
 
 function moversHtml() {
-  const list = collection.length ? collection : [];
-  let con = list.filter(e => Math.abs(getCardActiveTrend(e.card)?.d7 ?? 0) >= 1);
-  if (con.length === 0 && list.length > 0) {
-    con = [...list].sort((a, b) => (getCardActivePrice(b.card) || 0) - (getCardActivePrice(a.card) || 0)).slice(0, 3);
-  }
-  
+  const list = collection;
+  const con = list.filter(e => Math.abs(getCardActiveTrend(e.card)?.d7 ?? 0) >= 1);
+
   if (con.length === 0) {
-    return `
+    return list.length ? `
+      <div class="hpc-empty-state">
+        <p class="hpc-empty-title">Precios estables</p>
+        <p class="hpc-empty-desc">Ninguna de tus cartas ha cambiado más de un 1 % en 7 días.</p>
+      </div>` : `
       <div class="hpc-empty-state">
         <p class="hpc-empty-title">Sin movimientos registrados</p>
-        <p class="hpc-empty-desc">Escanea cartas para seguir automáticamente sus variaciones de precio diario.</p>
-        <button class="btn-primary-sm" onclick="irAEscanear()">Escanear primera carta</button>
+        <p class="hpc-empty-desc">Añade cartas para seguir cómo cambia su precio cada día.</p>
       </div>`;
   }
 
@@ -77,9 +87,8 @@ function moversHtml() {
     const num = String(idx + 1).padStart(2, "0");
     const precio = getCardActivePrice(e.card), pct = getCardActiveTrend(e.card)?.d7;
     const priceStr = formatMoney(precio, e.card.moneda) || "—";
-    const barWidth = Math.min(100, Math.max(20, (precio || 10) * 1.5));
     return `
-      <div class="mover-row" onclick="abrirCartaGuardada('${encKey(e.key)}')">
+      <div class="mover-row" role="button" tabindex="0" onclick="abrirCartaGuardada('${encKey(e.key)}')">
         <span class="mover-rank">${num}</span>
         <div class="mover-thumb-wrapper">
           <img src="${esc(e.card.imagenThumb || '')}" alt="${esc(e.card.nombre)}" loading="lazy">
@@ -88,16 +97,10 @@ function moversHtml() {
           <span class="mover-card-name">${esc(e.card.nombre)}</span>
           <span class="mover-card-set">${esc(e.card.set || 'Edición')}</span>
         </div>
-        <div class="mover-perf-bar">
-          <div class="perf-bar-fill" style="width: ${barWidth}%;"></div>
-        </div>
         <div class="mover-price-wrap">
           <span class="mover-price-val">${esc(priceStr)}</span>
-          ${pct != null ? trendBadge(pct) : '<span class="trend-tag-stable">= 0.0%</span>'}
+          ${trendBadge(pct)}
         </div>
-        <button class="mover-quick-btn" onclick="event.stopPropagation(); abrirCartaGuardada('${encKey(e.key)}')" aria-label="Ver ${esc(e.card.nombre)}">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="heroicon-sm"><path d="M12 4.5v15m7.5-7.5h-15"/></svg>
-        </button>
       </div>`;
   }).join("");
 }
@@ -186,7 +189,7 @@ function staleBannerHtml() {
   const dias = Math.floor((Date.now() - Math.max(...fechas)) / 86400e3);
   if (dias < 2) return "";
   return `<div class="stale-banner" role="status"><strong>Precios de hace ${dias} días.</strong>
-    ${cloudConfigured() ? "El trabajo diario de precios puede haber fallado: revisa la pestaña Actions del repositorio." : "Pulsa «Actualizar precios» en Colección para refrescarlos."}</div>`;
+    ${cloudConfigured() ? "El trabajo diario de precios puede haber fallado: revisa la pestaña Actions del repositorio." : "Actualízalos en Colección › Opciones."}</div>`;
 }
 
 async function renderHome() {
@@ -202,7 +205,6 @@ async function renderHome() {
 
   const pkmPct = total ? Math.round((pkmCount / total) * 100) : 0;
   const mtgPct = total ? Math.round((mtgCount / total) * 100) : 0;
-  const holoPct = total ? Math.round((holoCount / total) * 100) : 0;
 
   const pnl = sumPnL(collection);
   const displayTotalValue = formatValue(value);
@@ -218,7 +220,7 @@ async function renderHome() {
     <div class="home-welcome">
       <div class="hw-left">
         <span class="badge-pill-green">MI COLECCIÓN</span>
-        <h2 class="hw-title">Hola. Todo bajo control.</h2>
+        <h2 class="hw-title" id="home-title">${titularHome(null)}</h2>
         <p class="hw-sub">Resumen de tu colección. Los precios se actualizan una vez al día.</p>
       </div>
       <div class="hw-range-pills" role="group" aria-label="Rango de tiempo">
@@ -239,9 +241,10 @@ async function renderHome() {
         </div>
         <div class="mcd-value" id="home-total-value">${displayTotalValue}</div>
         <div class="mcd-meta" id="home-meta-info">${displayCardCount} cartas · ${collection.length} únicas${nota ? " · " + esc(nota) : ""}</div>
+        <div class="mcl-spark" id="home-spark"></div>
         <button class="mcd-action-bar" onclick="irAEscanear()">
-          <span>Escanear nueva carta</span>
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="heroicon-sm"><path d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></svg>
+          <span>Escanear</span>
+          <svg class="cta-icon" viewBox="0 0 24 24" aria-hidden="true"><use href="#ico-camara"/></svg>
         </button>
       </div>
 
@@ -255,38 +258,49 @@ async function renderHome() {
         <div class="mcl-multi-progress">
           <div class="prog-seg seg-lime" style="width: ${pkmPct}%;"></div>
           <div class="prog-seg seg-purple" style="width: ${mtgPct}%;"></div>
-          <div class="prog-seg seg-orange" style="width: ${holoPct}%;"></div>
         </div>
         <div class="mcl-legend">
           <span class="leg-item"><span class="dot dot-lime"></span>${displayPkmCount} Pokémon</span>
           <span class="leg-item"><span class="dot dot-purple"></span>${displayMtgCount} Magic</span>
-          <span class="leg-item"><span class="dot dot-orange"></span>${displayHoloCount} Holo</span>
         </div>
+        ${displayHoloCount ? `<div class="mcl-footer-text">De ellas, ${displayHoloCount} holo o reverse</div>` : ""}
       </div>
 
-      <!-- Tarjeta 3: Rendimiento con Gráfica Curva -->
+      <!-- Tarjeta 3: Ganancia o pérdida -->
       <div class="metric-card light-metric-card">
         <div class="mcl-header">
           <span class="mcl-label">Ganancia / pérdida</span>
-          ${pnl.conCoste > 0 && pnl.pct != null ? `<span class="${pnl.ganancia >= 0 ? "trend-tag-green" : "trend-tag-red"}" id="home-gain-trend">${pnl.pct >= 0 ? "+" : "−"}${Math.abs(pnl.pct).toFixed(1)}%</span>` : ""}
+          ${pnl.conCoste > 0 && pnl.pct != null ? `<span class="${pnl.ganancia >= 0 ? "trend-tag-green" : "trend-tag-red"}" id="home-gain-trend">${pnl.pct >= 0 ? "+" : "−"}${Math.abs(pnl.pct).toFixed(1).replace(".", ",")} %</span>` : ""}
         </div>
         <div class="mcl-value ${pnl.conCoste > 0 ? (pnl.ganancia >= 0 ? "pl-up" : "pl-down") : ""}" id="home-gain-value">${pnl.conCoste > 0 ? esc(formatPnL(pnl.ganancia, null)) : "—"}</div>
-        <div class="mcl-spark" id="home-spark"></div>
         <div class="mcl-footer-text">${pnl.conCoste > 0
           ? `Invertido ${esc(formatMoney(pnl.invertido, "eur"))} en ${pnl.conCoste} carta(s)${pnl.sinCoste ? ` · ${pnl.sinCoste} sin precio de compra` : ""}`
           : "Añade el precio de compra en la ficha de cada carta para ver tu rendimiento."}</div>
       </div>
     </div>
 
-    <!-- Alertas de precio -->
-    <div class="home-panel-card home-alerts-panel">
-      <div class="hpc-header">
-        <h3 class="hpc-title">Alertas ${alertas.length ? `<small>${alertas.length}</small>` : ""}</h3>
+    <!-- Fila 2: Alertas + Últimas cartas -->
+    <div class="home-middle-grid">
+      <div class="home-panel-card">
+        <div class="hpc-header">
+          <h3 class="hpc-title">Alertas ${alertas.length ? `<small>${alertas.length}</small>` : ""}</h3>
+        </div>
+        <div class="hpc-alerts-list">${alertsHtml()}</div>
       </div>
-      <div class="hpc-alerts-list">${alertsHtml()}</div>
+
+      <!-- Últimas Cartas Añadidas -->
+      <div class="home-panel-card">
+        <div class="hpc-header">
+          <h3 class="hpc-title">Últimas cartas añadidas</h3>
+          <button class="hpc-link-btn" onclick="switchTab('collection')">Ver todas</button>
+        </div>
+        <div class="recent-cards-list">
+          ${recentCardsHtml()}
+        </div>
+      </div>
     </div>
 
-    <!-- Fila 2: Sección Central (2 Columnas) -->
+    <!-- Fila 3: Lo que más se mueve + Mazo activo -->
     <div class="home-middle-grid">
       <!-- Columna Izquierda: Lo que más se mueve -->
       <div class="home-panel-card">
@@ -309,40 +323,7 @@ async function renderHome() {
       </div>
     </div>
 
-    <!-- Fila 3: Banner Escáner + Últimos Escaneos -->
-    <div class="home-bottom-grid">
-      <!-- Banner Escáner Inteligente -->
-      <div class="scanner-hero-banner" onclick="irAEscanear()">
-        <div class="shb-viewfinder">
-          <div class="reticle-corner top-left"></div>
-          <div class="reticle-corner top-right"></div>
-          <div class="reticle-corner bottom-left"></div>
-          <div class="reticle-corner bottom-right"></div>
-          <div class="shb-card-preview">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" class="scanner-svg-icon"><path d="M6.827 6.175A2.31 2.31 0 0 1 5.186 7.23c-.38.054-.757.112-1.134.175C2.999 7.58 2.25 8.507 2.25 9.574V18a2.25 2.25 0 0 0 2.25 2.25h15A2.25 2.25 0 0 0 21.75 18V9.574c0-1.067-.75-1.994-1.802-2.169a47.865 47.865 0 0 0-1.134-.175 2.31 2.31 0 0 1-1.64-1.055l-.822-1.316a2.192 2.192 0 0 0-1.736-1.039 48.774 48.774 0 0 0-5.232 0 2.192 2.192 0 0 0-1.736 1.039l-.821 1.316Z"/><circle cx="12" cy="13.5" r="3.25"/></svg>
-          </div>
-        </div>
-        <div class="shb-content">
-          <span class="shb-tag">ESCANEO INTELIGENTE</span>
-          <h3 class="shb-title">ESCANEA UNA CARTA CON LA CÁMARA</h3>
-          <p class="shb-desc">Detecta texto, variantes, rarezas y calcula el valor de mercado al instante.</p>
-        </div>
-        <button class="shb-action-circle" aria-label="Abrir escáner">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M13.5 4.5 21 12m0 0-7.5 7.5M21 12H3"/></svg>
-        </button>
-      </div>
-
-      <!-- Últimas Cartas Añadidas -->
-      <div class="home-panel-card">
-        <div class="hpc-header">
-          <h3 class="hpc-title">Últimas cartas añadidas</h3>
-          <button class="hpc-link-btn" onclick="switchTab('collection')">Ver todas</button>
-        </div>
-        <div class="recent-cards-list">
-          ${recentCardsHtml()}
-        </div>
-      </div>
-    </div>`;
+`;
 
   try {
     const rows = await loadValueHistory(365);
