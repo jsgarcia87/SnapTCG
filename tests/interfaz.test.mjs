@@ -6,7 +6,7 @@ import { cargarApp } from "./cargar-app.mjs";
 const leer = f => fs.readFileSync(new URL(`../${f}`, import.meta.url), "utf8");
 
 test("todas las clases de la ficha de carta tienen estilos", () => {
-  const html = leer("index.html"), css = leer("css/style.css") + leer("css/design.css");
+  const html = leer("index.html"), css = leer("css/style.css");
   const ficha = html.slice(html.indexOf('id="card-detail-modal"'), html.indexOf("<!-- Modal Export"));
   const clases = new Set([...ficha.matchAll(/class="([^"]+)"/g)].flatMap(m => m[1].split(/\s+/)).concat("chip", "detail-variant"));
   const sinEstilo = [...clases].filter(c => !new RegExp(`\\.${c}(?![\\w-])`).test(css));
