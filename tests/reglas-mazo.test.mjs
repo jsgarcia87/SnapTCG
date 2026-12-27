@@ -19,7 +19,7 @@ test("60 Black Lotus no es un mazo válido", async () => {
 
 test("Magic Estándar admite más de 60 cartas y no menos", async () => {
   assert.deepEqual(await revisar([[isla, 75]], "magic"), { errores: [], avisos: [], sinDatos: 0 });
-  assert.match((await revisar([[isla, 59]], "magic")).errores[0], /Faltan 1/);
+  assert.match((await revisar([[isla, 59]], "magic")).errores[0], /Falta 1 carta /);
   const n = await cargarApp().run(`setGame("magic"); currentFormat = "standard"; for (let i = 0; i < 65; i++) addCardToDeck(c, "magic"); return totalCards()`, { c: isla });
   assert.equal(n, 65);
 });
@@ -28,7 +28,7 @@ test("Pokémon: 60 justas, un Básico y copias por nombre", async () => {
   const bien = [[pk("Pikachu"), 4], [energia, 56]];
   assert.deepEqual(await revisar(bien, "pokemon"), { errores: [], avisos: [], sinDatos: 0 });
   assert.match((await revisar([[energia, 60]], "pokemon")).errores[0], /Básico/);
-  assert.match((await revisar([...bien, [energia, 1]], "pokemon")).errores[0], /Sobran 1/);
+  assert.match((await revisar([...bien, [energia, 1]], "pokemon")).errores[0], /Sobra 1 carta/);
   assert.match((await revisar([[pk("Pikachu"), 3], [pk("Pikachu", { id: "otra" }), 2], [energia, 55]], "pokemon")).errores[0], /5 copias/);
   assert.equal((await revisar([[pk("Pikachu", { legal: { standard: false } }), 4], [energia, 56]], "pokemon")).avisos.length, 1);
 });

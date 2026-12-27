@@ -84,6 +84,15 @@ function formatMoney(value, moneda = "eur") {
   return new Intl.NumberFormat("es-ES", { style: "currency", currency: moneda === "usd" ? "USD" : "EUR" }).format(value);
 }
 
+/** «11,8 %». `dec`: decimales como mucho; `signo`: antepone + o −. */
+function formatPct(p, { dec = 1, signo = false } = {}) {
+  const n = new Intl.NumberFormat("es-ES", { maximumFractionDigits: dec }).format(Math.abs(p));
+  return `${!signo || n === "0" ? "" : p > 0 ? "+" : "−"}${n}\u00a0%`;
+}
+
+/** «1 carta», «3 cartas». */
+function plural(n, uno, varios = uno + "s") { return `${n} ${n === 1 ? uno : varios}`; }
+
 function timeAgo(iso) {
   const t = new Date(iso).getTime();
   if (!iso || isNaN(t)) return null;
@@ -107,7 +116,7 @@ function trendBadge(pct) {
   const icon = typeof HEROICONS !== "undefined"
     ? (up ? HEROICONS.arrowTrendingUp : HEROICONS.arrowTrendingDown)
     : (up ? "▲" : "▼");
-  return `<span class="trend ${up ? "trend-up" : "trend-down"}">${icon} ${Math.abs(pct).toFixed(0)}%</span>`;
+  return `<span class="trend ${up ? "trend-up" : "trend-down"}">${icon} ${formatPct(pct, { dec: 0 })}</span>`;
 }
 
 /** Fecha de referencia del precio de una carta: la de la fuente o, si no hay, cuándo la consultamos. */
@@ -219,8 +228,7 @@ function pnlOf(card, qty = 1) {
 function formatPnL(g, pct) {
   const sign = g > 0 ? "+" : g < 0 ? "−" : "";
   const abs = formatMoney(Math.abs(g), "eur");
-  const n = (x, d) => new Intl.NumberFormat("es-ES", { minimumFractionDigits: d, maximumFractionDigits: d }).format(x);
-  return `${sign}${abs}${pct != null ? ` (${pct > 0 ? "+" : pct < 0 ? "−" : ""}${n(Math.abs(pct), 1)} %)` : ""}`;
+  return `${sign}${abs}${pct != null ? ` (${formatPct(pct, { signo: true })})` : ""}`;
 }
 
 /* ───────────── Extracción de precios por fuente ───────────── */
@@ -405,9 +413,9 @@ function getCardActiveTrend(card, variantKey) {
 /** Nombres en español para las variantes de acabado */
 const VARIANT_NAMES = {
   normal: "Normal",
-  holo: "Holofoil",
-  reverse: "Reverse Holo",
-  firstEdition: "1st Edition"
+  holo: "Holo",
+  reverse: "Reverse",
+  firstEdition: "1ª edición"
 };
 
 function formatVariantName(key) {

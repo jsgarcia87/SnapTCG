@@ -4,6 +4,31 @@ Todos los cambios notables de este proyecto se documentan en este archivo según
 
 ---
 
+## [3.21.0] - 2026-12-27
+
+Tercera y última tanda de la auditoría de diseño.
+
+### Primera visita
+- Con la colección vacía, Inicio y Colección muestran una sola bienvenida con «Escanea tu primera carta» y «Buscar por nombre», en vez de paneles a cero. Mientras la colección carga, se avisa.
+
+### Buscar y Mazos
+- Un solo selector de Pokémon o Magic, el de la cabecera. En Mazos cambia también el juego del mazo.
+- Idioma, acabado y orden son tres desplegables en una fila, con su nombre a la vista. El chino sale una vez y reúne simplificado y tradicional.
+- Los filtros de la colección son iguales, y solo ofrecen los idiomas que tienes.
+
+### Textos
+- Cinco tamaños de letra: 12, 14, 16, 20 y 32 px. Nada por debajo de 12.
+- Los porcentajes se escriben igual en toda la app («11,8 %»), los plurales concuerdan («1 carta», «3 cartas») y los acabados tienen un solo nombre: Normal, Holo, Reverse y 1ª edición. «Portfolio» pasa a ser «colección».
+
+### Accesibilidad
+- Cada carta de la colección es una tarjeta con un botón para abrirla y otros dos para sumar o quitar copias. Antes iban unos dentro de otros.
+- Todos los desplegables tienen nombre para los lectores de pantalla.
+
+### Código
+- Las dos hojas de estilo son una. Los colores y tamaños salen de variables, y un test lo comprueba. Se dejan de descargar dos tipografías que no se usaban.
+
+---
+
 ## [3.20.0] - 2026-12-26
 
 Segunda tanda de la auditoría de diseño.

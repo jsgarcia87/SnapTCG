@@ -7,7 +7,7 @@ Este documento sirve como manual de referencia técnico, arquitectónico y opera
 ## 1. Visión General del Proyecto
 
 - **Nombre del Producto:** Kard Lume (repositorio SnapTCG)
-- **Versión Actual:** 3.20.0
+- **Versión Actual:** 3.21.0
 - **Autor / Estudio:** Sangar Studio
 - **Propósito:** Herramienta web móvil y de escritorio (multi-dispositivo) de alto rendimiento para jugadores y coleccionistas de Trading Card Games (TCG). Permite escanear cartas físicas mediante la cámara con OCR continuo multilingüe (Chino Simplificado y Tradicional, Japonés, Coreano, Español, Inglés), consultar precios de mercado desde APIs públicas (los de la colección se actualizan una vez al día), gestionar colecciones con estética inspirada en el diseño oficial de Figma (Kard Lume Pro) y Collectr, y construir mazos competitivos con validación estricta de reglas de formato (Pokémon Standard, Magic Standard y Commander).
 - **Filosofía Técnica:** **Vanilla Web Stack puro (Zero-Build)**. Sin compiladores, sin bundlers pesados, sin TypeScript o frameworks SPA como React/Vue. Todo se ejecuta directamente en el navegador con HTML5 semántico, CSS3 moderno con variables y JavaScript modular (ES6+).
@@ -21,7 +21,7 @@ Este documento sirve como manual de referencia técnico, arquitectónico y opera
 | **Frontend** | HTML5 + CSS3 (Variables, Grid, Flexbox) | Interfaz accesible basada en el diseño oficial de Figma (Kard Lume Pro) y Collectr: lienzo limpio (`#F8FAFC`), tarjetas de alto contraste en Obsidian (`#172231`) y blanco (`#FFFFFF`), acento Verde Lima Eléctrico (`#AFF33F`), cabecera con atajo `⌘K`, navegación dual (sidebar lateral en escritorio / barra inferior en móvil), marcos coleccionables con brillo holográfico (`.card-holo-sheen`) y shell responsive hasta 1440px+. |
 | **Lógica** | JavaScript Vanilla (ES6+) | Módulos desacoplados en el ámbito global mediante etiquetas `<script>`. |
 | **OCR / Visión** | [Tesseract.js v5](https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js) | Worker OCR en el navegador configurado en modo adaptativo con modelos multilingües (chi_sim, chi_tra, jpn, kor, spa, eng). |
-| **Tipografía** | Google Fonts | `Inter` (UI/textos principales), `DM Sans` (cuerpo alternativo) y `Cinzel` (títulos/display). |
+| **Tipografía** | Google Fonts | `Inter`, la única. |
 | **API Pokémon** | [TCGdex Oficial SDK @2](https://tcgdex.dev/es/sdks/javascript) + API REST/GraphQL | Coexistencia híbrida: SDK oficial `@tcgdex/sdk@2` instanciado globalmente (`window.tcgdexClient`), con consultas GraphQL para búsquedas masivas, endpoints REST para idiomas internacionales (`en`, `es`, `ja`, `zh-cn`, `zh-tw`, `ko`, `fr`, `de`, `it`, `pt`), resolución por número de coleccionista (`localId`) e hidratación concurrente con `runPool`. Respaldo secundario en Pokémon TCG API v2 (`pokemontcg.io`). |
 | **API Magic** | [Scryfall API](https://scryfall.com/docs/api) | Resolución difusa, listado de ediciones (`/cards/search?q=!&unique=prints`), acabados (`finishes`), filtrado por idioma (`(lang:zhs or lang:zht)`, `lang:zhs`, `lang:zht`, `lang:ko`, etc.) con fallback tolerante y número de coleccionista. |
 | **Persistencia** | Web Storage (`localStorage`) y Supabase | Colección y mazos sincronizables con RLS en Postgres o utilizables en modo demo local. |
@@ -39,8 +39,7 @@ SnapTCG/
 │   ├── favicon.svg         # Marca en Green Yellow sobre Prussian Blue
 │   └── apple-touch-icon.png
 ├── css/
-│   ├── style.css      # Base: tokens OLED, componentes Collectr (filtros, tarjetas 63/88, brillo holo, pickers, portfolio)
-│   └── design.css     # Capa v3 (se carga DESPUÉS): layout responsive, navegación, Inicio, detalle de carta, accesibilidad
+│   └── style.css      # Hoja única: tokens en `:root` y todos los componentes
 ├── js/
 │   ├── icons.js       # Catálogo centralizado de iconos SVG (Heroicons v2, zero-build, cero emojis)
 │   ├── charts.js      # Gráficas de línea en SVG (sin librerías) y selector de rango
@@ -69,7 +68,7 @@ SnapTCG/
 
 1. **`index.html`**:
    - Define el contenedor `.app-shell`.
-   - Barra de filtros Collectr (`.collectr-filter-bar`): selector de idioma (`Todos`, `EN`, `ES`, `JA`), acabado (`Todos`, `Holofoil`, `Normal`, `Reverse`) y ordenación (`search-sort-select`).
+   - Filtros (`.filtros`): tres desplegables con su nombre a la vista — idioma (el chino reúne simplificado y tradicional), acabado (Normal, Holo, Reverse) y orden (relevancia, precio, nombre).
    - Control de pestañas: `#tab-home` (Inicio), `#tab-scanner` (escáner + buscador + historial), `#tab-deck` (editor de mazos + biblioteca) y `#tab-collection` (portfolio de colección).
    - Modal emergente enriquecido `#card-detail-modal`: marco coleccionable con brillo `.holo-glare`, selector de variante `.variant-picker`, selector de condición `.condition-picker`, estadísticas de mercado `.market-stats-grid` y gráfico histórico.
    - Carga ordenada de scripts al pie:
@@ -148,8 +147,8 @@ SnapTCG/
 
 4. **`js/deckbuilder.js`**:
    - Reglas de juego (`DECK_RULES`):
-     - **Pokémon Standard**: 60 cartas exactas, máx. 4 copias de la misma carta (excepto energías básicas).
-     - **Magic Standard**: mínimo 60 cartas, sin máximo (`max: null`), máx. 4 copias (excepto tierras básicas).
+     - **Pokémon Estándar**: 60 cartas exactas, máx. 4 copias de la misma carta (excepto energías básicas).
+     - **Magic Estándar**: mínimo 60 cartas, sin máximo (`max: null`), máx. 4 copias (excepto tierras básicas).
      - **Magic Commander / EDH**: 100 cartas exactas, máx. 1 copia (singleton, excepto tierras básicas).
    - `juegoDelMazo()`: juego del mazo abierto (lo fija su primera carta). En el editor y el análisis se usa este, no `juegoActual`.
    - `getRules()` / `rulesOf(juego, formato)`: regla activa, con fallback a `standard`.
@@ -290,32 +289,20 @@ interface Deck {
 
 ## 5. Sistema de Diseño y Tokens CSS
 
-El sistema se apoya en una paleta moderna de tokens CSS definidos en `:root`, `.dark` y `@theme inline` en [`css/style.css`](css/style.css) (con extensiones en [`css/design.css`](css/design.css)):
+Todos los tokens viven en `:root`, al principio de [`css/style.css`](css/style.css), que es la única hoja. Fuera de ahí no se escriben colores ni tamaños de letra a mano: un test lo comprueba.
 
-### Tokens Principales del Tema (Figma Kard Lume Pro & Collectr):
-- **Fondo base (`--background` / `--bg-color`):** `#F8FAFC` (lienzo blanco roto de alta legibilidad).
-- **Superficies y Tarjetas Estándar (`--card` / `--surface-color`):** `#FFFFFF` (blanco puro con bordes de 1px `#E2E8F0`).
-- **Superficies Hero / Contraste (`--surface-dark` / `--sidebar-bg`):** `#172231` (Obsidian oscuro / Midnight Slate, RGB `23, 34, 49`).
-- **Secundario y Hover (`--secondary` / `--accent`):** `#F1F5F9` / `#E2E8F0` (mapeado a `--surface-hover`).
-- **Bordes (`--border` / `--border-color`):** `#E2E8F0` (con `--border-dark: rgba(255, 255, 255, 0.1)` en tarjetas oscuras).
-- **Texto y Tipografía:**
-  - Primario (`--foreground` / `--text-primary`): `#0F172A` (Slate 900 oscuro para máxima legibilidad).
-  - Secundario (`--muted-foreground` / `--text-secondary`): `#64748B` (Slate 500 neutro).
-  - Apagado (`--text-muted`): `#94A3B8` (Slate 400).
-  - Texto sobre fondo oscuro (`--text-on-dark`): `#FFFFFF` y secundario `#94A3B8`.
-  - Fuentes: `--font-sans` (`"Inter", ui-sans-serif, -apple-system, sans-serif`), `--font-mono`, `--font-serif`, y `--font-display` (`'Cinzel', serif`).
-- **Color Primario y Acentos:**
-  - Primario de marca (`--primary` / `--ring` / `--sidebar-primary`): `#AFF33F` (Verde Lima Eléctrico de alta energía, RGB `175, 243, 63`, texto contrastante `#0F172A`).
-  - Destructivo / Peligro (`--destructive`): `#EF4444` (foreground `#FFFFFF`).
-  - Acentos dinámicos de juego:
-    - Pokémon: `--pk-accent: #AFF33F` (Verde Lima Eléctrico, RGB `175, 243, 63`).
-    - Magic: `--mtg-accent: #8B5CF6` (Púrpura Místico, RGB `139, 92, 246`).
-    - `--accent-color` y `--accent-rgb` cambian dinámicamente según el juego activo vía `updateAppTheme()`.
-- **Escala de Gráficos y Progreso:**
-  - `--chart-1: #AFF33F` (Lima), `--chart-2: #8B5CF6` (Púrpura), `--chart-3: #F59E0B` (Ámbar), `--chart-4: #EF4444` (Rojo), `--chart-5: #64748B` (Gris).
-- **Geometría y Sombras:**
-  - Radio base (`--radius`): `0.375rem` (6px). Derivados: `--radius-sm` (10px), `--radius-md` (16px), `--radius-lg` (20px).
-  - Sombras: `--shadow-sm: 0 1px 2px rgba(0,0,0,0.04)`, `--shadow-md: 0 4px 6px -1px rgba(0,0,0,0.06)`, `--shadow-lg: 0 10px 15px -3px rgba(0,0,0,0.07)`.
+### Tokens:
+- **Superficies:** `--bg-color`, `--surface-color`, `--surface-hover`, `--surface-dark` (tarjetas de contraste), `--border-color`, `--border-bright`.
+- **Texto:** `--text-primary`, `--text-secondary`, `--text-muted`; sobre fondo oscuro, `--on-dark` y `--on-dark-muted`.
+- **Marca:** `--accent-color` (lima). Es fondo o trazo, nunca texto sobre claro: para eso está `--accent-dark`. El juego activo (`body.mode-magic`) solo tiñe el fondo y su selector; no cambia el acento.
+- **Sube, baja y avisa:** `--up`, `--down`, `--warn`, con sus variantes `-soft` (fondo) y `-on-dark` (sobre oscuro). Iguales en los dos juegos.
+- **Transparencias:** `rgba(var(--ink-rgb), 0.1)` y los demás `--*-rgb`.
+- **Letra:** `Inter` en cinco tamaños: `--fs-xs` 12, `--fs-s` 14, `--fs-m` 16, `--fs-l` 20 y `--fs-xl` 32 px. Los campos donde se escribe van a 16 px: por debajo, el iPhone amplía la página.
+
+### Formatos de texto:
+- Porcentajes con `formatPct()`, cantidades con `plural()`, dinero con `formatMoney()` y acabados con `formatVariantName()`.
+
+### Estructura:
 - **Estructura del Shell y Navegación Dual:**
   - En pantallas de escritorio (`min-width: 900px`): Grid CSS de dos columnas con barra lateral izquierda (`.main-nav`) de 240px fija, cabecera superior (`.app-header`) con barra de búsqueda rápida `⌘K`, conmutador de juego y botón `+ Añadir carta`.
   - En dispositivos móviles (`max-width: 899px`): Navegación inferior fija estilo barra de pestañas que respeta safe-area de iOS (`calc(var(--nav-height) + var(--safe-area-bottom))`).
@@ -342,10 +329,7 @@ El sistema se apoya en una paleta moderna de tokens CSS definidos en `:root`, `.
     - Barra de progreso de rareza y estadísticas del mazo.
   - **Banner Escáner Hero:**
     - Tarjeta Obsidian (`#172231`) con retícula animada HUD (`.viewfinder-reticle`), titular, descripción y botón circular verde lima con icono de flecha.
-- **Barra de Filtros y Ordenación (`.collectr-filter-bar`):**
-  - Contenedor con scroll horizontal optimizado para móviles sin romper el layout.
-  - Píldoras interactivas (`.filter-pill`): estados activo con acento verde lima y fondo sutil.
-  - Desplegable de ordenación (`.filter-select`) para ordenar por relevancia, precio o nombre.
+- **Filtros (`.filtros`):** desplegables en una fila, cada uno con su nombre a la vista. En Buscar: idioma, acabado y orden. En Colección se añade el juego y van plegados.
 - **Tarjetas Coleccionables en Cuadrícula (`.card-item`):**
   - Contenedor de arte (`.card-artwork-wrapper`) con relación de aspecto coleccionable `63 / 88`.
   - Capa de brillo holográfico (`.card-holo-sheen`) con gradiente angular animado para cartas foil/holo.
@@ -432,7 +416,7 @@ Orden de prioridad sugerido: 1) Tendencias de precio (`avg7`/`avg30` de Cardmark
 - **Responsive verificado en**: 320, 360, 390, 412, 768, 980, 1024 y 1280 px, sin desbordes horizontales en las 7 vistas (Inicio, Buscar, editor, análisis, biblioteca, colección y detalle). Para repetirlo: cargar datos de prueba, redimensionar y comprobar que ningún elemento visible tiene `getBoundingClientRect().right > clientWidth`. Reglas que evitan los desbordes: `min-width: 0` en hijos flex/grid con texto, columnas `minmax(0, …)` y truncado con `text-overflow` en bloques (no en `inline`).
 - **Escritorio en móvil**: si Chrome tiene «Sitio para ordenador», el ancho de página es ~980 px y se muestra el diseño de escritorio; `avisarModoEscritorio()` (app.js) lo detecta (táctil + pantalla ≤ 500 px + ancho ≥ 900 px) y muestra un aviso para desactivarlo.
 - **Escapado**: todo texto de APIs/usuario que va a `innerHTML` debe pasar por `esc()` (definida en stats.js); ya se aplica en búsqueda, colección, editor y biblioteca de mazos.
-- **Dos hojas de estilo**: `design.css` sobrescribe partes de `style.css` (p. ej. `.bottom-nav` quedó sin uso, `.search-container` y varios estilos del modal antiguo). Pendiente consolidarlas en una sola.
+- **Una sola hoja de estilo**: `css/style.css`. Ni colores ni tamaños de letra a mano fuera de `:root`; `tests/interfaz.test.mjs` lo comprueba.
 - **Pruebas automáticas parciales**: `node --test tests/*.test.mjs` (sin dependencias) cubre búsqueda, precios, colección, mazos, reglas y el ciclo de vida del escáner con una cámara simulada. El OCR y la interfaz se validan a mano en navegador.
 - **SDK de TCGdex**: `card.list()` solo filtra con un objeto `Query`; con un objeto normal devuelve el catálogo entero. Las búsquedas van por REST (`tcgdexListar`, `tcgdexFichas`). Tampoco usar `setLang()` seguido de peticiones en paralelo: el idioma es global.
 - **`.DS_Store` commiteado**: ya está en `.gitignore`, pero el archivo sigue en el repositorio; elimínalo con `git rm --cached .DS_Store`.

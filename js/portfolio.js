@@ -26,7 +26,7 @@ function analysisHtml() {
   if (rows.length < 2 || !(total > 0)) return `<div class="an-muted">Con más cartas con precio verás aquí cómo se reparte tu valor.</div>`;
 
   const money = v => formatMoney(v, "eur");
-  const share = v => `${money(v)} · ${(v / total * 100).toFixed(0)} %`;
+  const share = v => `${money(v)} · ${formatPct(v / total * 100, { dec: 0 })}`;
   const bars = (list, max) => list.map(([k, v]) => barRow(k, v, max, share(v))).join("");
   const top = (list, n) => {
     const head = list.slice(0, n), rest = list.slice(n).reduce((s, [, v]) => s + v, 0);
@@ -36,7 +36,7 @@ function analysisHtml() {
   // Concentración: qué parte del valor está en las 5 cartas más valiosas
   const byCard = [...rows].sort((a, b) => b.v - a.v);
   const top5 = byCard.slice(0, 5).reduce((s, r) => s + r.v, 0);
-  const concentracion = `<div class="an-muted">Tus 5 cartas más valiosas suman <strong>${(top5 / total * 100).toFixed(0)} %</strong> del valor.</div>` +
+  const concentracion = `<div class="an-muted">Tus 5 cartas más valiosas suman <strong>${formatPct(top5 / total * 100, { dec: 0 })}</strong> del valor.</div>` +
     byCard.slice(0, 5).map(r => barRow(r.e.card.nombre, r.v, byCard[0].v, share(r.v))).join("");
 
   const porJuego = groupValue(rows, e => (e.card.tipo === "magic" ? "Magic" : "Pokémon"));
@@ -51,7 +51,7 @@ function analysisHtml() {
   }).filter(Boolean).sort((a, b) => Math.abs(b.delta) - Math.abs(a.delta)).slice(0, 4);
   const movimiento = mov.length
     ? `<div class="an-muted">Lo que más ha movido tu valor en 7 días:</div>` + mov.map(m =>
-        barRow(m.nombre, Math.abs(m.delta), Math.abs(mov[0].delta), `${m.delta >= 0 ? "+" : "−"}${money(Math.abs(m.delta))}`, m.delta >= 0 ? "#16a34a" : "#dc2626")).join("")
+        barRow(m.nombre, Math.abs(m.delta), Math.abs(mov[0].delta), `${m.delta >= 0 ? "+" : "−"}${money(Math.abs(m.delta))}`, m.delta >= 0 ? "var(--up)" : "var(--down)")).join("")
     : "";
 
   return `<h4 class="an-sub">Concentración</h4>${concentracion}
@@ -90,7 +90,7 @@ function exportCollectionCsv() {
   a.href = url; a.download = `kardlume-coleccion-${new Date().toISOString().slice(0, 10)}.csv`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
-  showDeckToast(`${collection.length} filas exportadas`, "success");
+  showDeckToast(`${plural(collection.length, "fila exportada", "filas exportadas")}`, "success");
 }
 
 /** Parser CSV con comillas; detecta ; o , por la primera línea. */
@@ -126,7 +126,7 @@ async function importCollectionCsv(file) {
   if (col("juego") < 0 || col("id") < 0) { showDeckToast("CSV no válido: faltan las columnas «juego» e «id»", "warn"); return; }
   if (rows.length > 500) { showDeckToast("Máximo 500 filas por importación", "warn"); return; }
 
-  if (!confirm(`Se SUMARÁN ${rows.length} filas a tu colección actual (no reemplazan nada). Si importas un CSV exportado de esta misma colección, las cantidades se duplicarán. ¿Continuar?`)) return;
+  if (!confirm(`Se SUMARÁN ${plural(rows.length, "fila")} a tu colección actual (no reemplazan nada). Si importas un CSV exportado de esta misma colección, las cantidades se duplicarán. ¿Continuar?`)) return;
 
   importingCsv = true;
   const btn = document.getElementById("btn-import-csv");
@@ -161,7 +161,7 @@ async function importCollectionCsv(file) {
     });
     await persistAllCollection();
     for (const e of collection) await persistCost(e, false);
-    showDeckToast(fail ? `Importadas ${ok} filas; ${fail} no se pudieron cargar` : `${ok} filas importadas`, fail ? "warn" : "success");
+    showDeckToast(fail ? `Filas importadas: ${ok}. Sin poder cargar: ${fail}` : plural(ok, "fila importada", "filas importadas"), fail ? "warn" : "success");
   } catch (e) {
     console.error(e); showDeckToast("No se pudo importar el CSV", "warn");
   } finally {
