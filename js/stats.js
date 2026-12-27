@@ -72,11 +72,7 @@ function magicCategory(card) {
 }
 
 function pokemonCategory(card) {
-  const s = (card.supertype || "").toLowerCase();
-  if (s.includes("pok")) return "Pokémon";
-  if (s.includes("trainer")) return "Entrenadores";
-  if (s.includes("energy")) return "Energías";
-  return "Otros";
+  return { "Pokémon": "Pokémon", Trainer: "Entrenadores", Energy: "Energías" }[clasePokemon(card)] || "Otros";
 }
 
 function hasCardData(card, juego) {
@@ -110,7 +106,7 @@ function analyzeDeck(deck, juego) {
     } else {
       const cat = pokemonCategory(card);
       res.categories[cat] = (res.categories[cat] || 0) + qty;
-      const subs = card.subtypes || [];
+      const subs = subtiposPokemon(card);
       if (cat === "Pokémon" && subs.includes("Basic")) res.basics += qty;
       if (cat === "Energías") {
         res.energies += qty;
@@ -212,7 +208,7 @@ function renderDeckAnalysis() {
   const catMax = Math.max(1, ...catEntries.map(e => e[1]));
   html += `<div class="an-card"><h3>Composición</h3>${catEntries.map(([k, v]) => barRow(k, v, catMax, `${v} · ${pct(v / N)}`)).join("") || '<div class="an-muted">Sin datos</div>'}`;
   if (juegoDelMazo() === "pokemon" && Object.keys(a.subtypes).length) {
-    html += `<div class="an-sub">Subtipos</div>` + Object.entries(a.subtypes).sort((x, y) => y[1] - x[1]).map(([k, v]) => barRow(k, v, catMax, v)).join("");
+    html += `<div class="an-sub">Subtipos</div>` + Object.entries(a.subtypes).sort((x, y) => y[1] - x[1]).map(([k, v]) => barRow(TIPO_ES[k] || k, v, catMax, v)).join("");
   }
   html += `</div>`;
 

@@ -460,11 +460,12 @@ async function hidratarPrecioPokemon(card, force = false) {
       d = await fetchJSON(`https://api.tcgdex.net/v2/en/cards/${encodeURIComponent(card.id)}`, { retries: 1, okStatuses: [404] });
     }
     if (!d || !d.id) { const e = new Error("Carta no encontrada en TCGdex."); e.code = "http"; throw e; }
-    ficha = { pricing: d.pricing || null, variants: d.variants || null, legal: d.legal || null };
+    ficha = { pricing: d.pricing || null, variants: d.variants || null, legal: d.legal || null, tipo: d.category ? tipoTcgdex(d) : null };
     cacheSet(key, ficha);
   }
   if (ficha.variants) card.variants = ficha.variants;
   if (ficha.legal) card.legal = ficha.legal;
+  if (ficha.tipo) Object.assign(card, ficha.tipo);
   return applyPokemonPricing(card, ficha.pricing);
 }
 

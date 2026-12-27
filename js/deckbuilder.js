@@ -50,7 +50,7 @@ function isUnlimited(card, juego) {
     return /\bBasic\b.*\bLand\b/.test(card.typeLine || "") || BASIC_LANDS.includes(nombre);
   }
   if (juego === "pokemon") {
-    if (card.supertype === "Energy" && (card.subtypes || []).includes("Basic")) return true;
+    if (clasePokemon(card) === "Energy" && subtiposPokemon(card).includes("Basic")) return true;
     return BASIC_ENERGIES.includes(nombre); // Mazos guardados antes de añadir supertype
   }
   return false;
@@ -111,8 +111,9 @@ function checkDeck(cards, juego, formato) {
     else if (estado === "restricted" && qty > 1) errores.push(`${card.nombre} está restringida a 1 copia.`);
   });
 
-  if (juego === "pokemon" && total >= rules.min && propias.every(e => e.card.supertype)
-      && !propias.some(e => /^pok[eé]mon/i.test(e.card.supertype) && (e.card.subtypes || []).includes("Basic")))
+  // Un Pokémon guardado sin su fase podría ser el Básico que falta: solo se avisa si se conocen todas
+  const pokemons = propias.filter(e => clasePokemon(e.card) === "Pokémon").map(e => subtiposPokemon(e.card));
+  if (juego === "pokemon" && total >= rules.min && propias.every(e => e.card.supertype) && pokemons.every(s => s.length && !s.includes("Basic")))
     errores.push("No tiene ningún Pokémon Básico.");
 
   if (formato === "commander" && juego === "magic") {
@@ -283,10 +284,10 @@ function renderDeckMetrics() {
   if (juegoDelMazo() === "pokemon") {
     let pkm = 0, tra = 0, ene = 0;
     currentDeck.forEach(e => {
-      const type = (e.card.supertype || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      if (type.includes("pokemon")) pkm += e.qty;
-      else if (type.includes("trainer")) tra += e.qty;
-      else if (type.includes("energy")) ene += e.qty;
+      const clase = clasePokemon(e.card);
+      if (clase === "Pokémon") pkm += e.qty;
+      else if (clase === "Trainer") tra += e.qty;
+      else if (clase === "Energy") ene += e.qty;
     });
     html = `
       <div><strong>Pokémon</strong> ${pkm}</div>

@@ -602,7 +602,7 @@ function pintarChipsModal(carta) {
   if (carta.rarity) chips.push(carta.rarity);
   if (carta.setCode) chips.push(carta.setCode.toUpperCase());
   if (carta.tipo === "magic" && carta.typeLine) chips.push(carta.typeLine);
-  if (carta.tipo === "pokemon") { if (carta.supertype) chips.push(carta.supertype); (carta.subtypes || []).forEach(t => chips.push(t)); }
+  if (carta.tipo === "pokemon") [clasePokemon(carta), ...subtiposPokemon(carta)].filter(Boolean).forEach(t => chips.push(TIPO_ES[t] || t));
   document.getElementById("card-chips").innerHTML = chips.map(c => `<span class="chip">${esc(c)}</span>`).join("");
 }
 

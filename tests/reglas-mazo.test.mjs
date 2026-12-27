@@ -71,3 +71,17 @@ test("un mazo con precios en dólares no vale 0 €", async () => {
   assert.match(await texto({}), /10/);
   assert.match(await texto(fx), /9|10/);
 });
+
+test("las cartas de Pokémon en otro idioma cuentan igual que en inglés", async () => {
+  const fichas = [
+    { id: "a", category: "Pokémon", stage: "Básico" }, { id: "b", category: "Entrenador", trainerType: "Objeto" }, { id: "c", category: "Energía", energyType: "Básico" },
+    { id: "d", category: "Dresseur", trainerType: "Outil" }, { id: "e", category: "Allenatore", trainerType: "Strumento" }, { id: "f", category: "Pokemon", stage: "Stage1" }];
+  const r = await cargarApp().run("return fichas.map(f => tcgdexToCard(f, 'es')).map(c => [c.supertype, ...c.subtypes])", { fichas });
+  assert.deepEqual(r, [["Pokémon", "Basic"], ["Trainer", "Item"], ["Energy", "Basic"], ["Trainer", "Pokémon Tool"], ["Trainer", "Item"], ["Pokémon", "Stage 1"]]);
+  // guardadas por versiones anteriores: tipo traducido y, en los Pokémon, sin fase
+  const energiaEs = pk("Energía Agua", { supertype: "Energía", subtypes: ["Básico"], legal: undefined });
+  assert.deepEqual((await revisar([[pk("Pikachu", { subtypes: [] }), 4], [energiaEs, 56]], "pokemon")).errores, []);
+  assert.match((await revisar([[pk("Raichu", { subtypes: ["Fase 1"] }), 4], [energiaEs, 56]], "pokemon")).errores[0], /Básico/);
+  const a = await cargarApp().run("return pokemonCategory(c)", { c: energiaEs });
+  assert.equal(a, "Energías");
+});

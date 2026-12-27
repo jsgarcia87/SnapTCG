@@ -20,6 +20,9 @@ Tercera y última tanda de la auditoría de diseño.
 - Cinco tamaños de letra: 12, 14, 16, 20 y 32 px. Nada por debajo de 12.
 - Los porcentajes se escriben igual en toda la app («11,8 %»), los plurales concuerdan («1 carta», «3 cartas») y los acabados tienen un solo nombre: Normal, Holo, Reverse y 1ª edición. «Portfolio» pasa a ser «colección».
 
+### Arreglado
+- Las cartas de Pokémon en español, francés, alemán, italiano y portugués cuentan bien en los mazos. Antes los Entrenadores y las Energías salían a cero, y las Energías Básicas se limitaban a 4 copias.
+
 ### Accesibilidad
 - Cada carta de la colección es una tarjeta con un botón para abrirla y otros dos para sumar o quitar copias. Antes iban unos dentro de otros.
 - Todos los desplegables tienen nombre para los lectores de pantalla.
