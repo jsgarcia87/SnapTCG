@@ -4,6 +4,16 @@ Todos los cambios notables de este proyecto se documentan en este archivo según
 
 ---
 
+## [3.22.0] - 2026-12-28
+
+### Inicio
+- «Suben y bajan» sustituye a «Alertas» y «Lo que más se mueve», que repetían las mismas cartas. Las que suben y las que bajan van en dos grupos separados, con el porcentaje en grande y el precio debajo.
+- Los porcentajes de subida y bajada llevan siempre su signo («+219 %», «−18 %»), también en Buscar, Colección y la ficha.
+- El panel dice cuántas cartas han cambiado menos del mínimo elegido y de cuántas no hay datos.
+- El acabado normal y el reverse de una misma carta cuentan por separado: antes solo se miraba uno.
+
+---
+
 ## [3.21.1] - 2026-12-28
 
 ### Escáner

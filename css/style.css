@@ -1480,88 +1480,6 @@ body.mode-magic { --game-rgb: var(--mtg-accent-rgb); }   /* el juego solo tiñe 
   background: rgba(var(--accent-rgb), 0.15);
 }
 
-/* Lista de Movers */
-.hpc-movers-list {
-  display: flex;
-  flex-direction: column;
-}
-
-.mover-row {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--surface-hover);
-  cursor: pointer;
-  transition: background var(--transition-fast);
-}
-
-.mover-row:last-child {
-  border-bottom: none;
-}
-
-.mover-rank {
-  font-size: var(--fs-xs);
-  font-weight: 800;
-  color: var(--text-muted);
-  width: 22px;
-}
-
-.mover-thumb-wrapper {
-  width: 38px;
-  height: 52px;
-  border-radius: 6px;
-  overflow: hidden;
-  background: var(--surface-hover);
-  flex-shrink: 0;
-  box-shadow: 0 2px 6px rgba(var(--ink-rgb), 0.08);
-}
-
-.mover-thumb-wrapper img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-}
-
-.mover-details {
-  flex: 1;
-  min-width: 0;
-}
-
-.mover-card-name {
-  display: block;
-  font-size: var(--fs-s);
-  font-weight: 700;
-  color: var(--text-primary);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mover-card-set {
-  display: block;
-  font-size: var(--fs-xs);
-  color: var(--text-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.mover-price-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  min-width: 68px;
-}
-
-.mover-price-val {
-  font-size: var(--fs-s);
-  font-weight: 800;
-  color: var(--text-primary);
-  font-variant-numeric: tabular-nums;
-}
-
 /* Mazo Activo y Abanico 3D */
 .active-deck-widget {
   display: flex;
@@ -2874,14 +2792,30 @@ body.mode-magic { --game-rgb: var(--mtg-accent-rgb); }   /* el juego solo tiñe 
 .cost-row input, .alert-row input { flex: 1 1 120px; min-width: 0; padding: 10px 12px; border-radius: 10px;
   border: 1px solid var(--border-color); background: var(--surface-color); color: inherit; font: inherit; }
 .detail-pl { margin: 0; font-size: var(--fs-s); font-weight: 800; min-height: 1em; }
-/* Alertas */
-.alert-threshold { display: flex; gap: 8px; align-items: center; font-size: var(--fs-s); margin-bottom: 8px; }
-.alert-threshold input { width: 64px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-color); color: inherit; font: inherit; }
-.alert-row-item { display: flex; gap: 12px; align-items: center; padding: 8px; border-radius: 12px; cursor: pointer;
-  border-left: 4px solid var(--on-dark-muted); }
-.alert-row-item:hover, .alert-row-item:focus-visible { background: var(--surface-hover); }
-.alert-row-item.alert-below, .alert-row-item.alert-down { border-left-color: var(--down); }
-.alert-row-item.alert-above, .alert-row-item.alert-up { border-left-color: var(--up); }
+/* Suben y bajan: el sentido se lee por el grupo, la flecha y el signo; el color solo lo refuerza */
+.movers-panel { grid-column: 1 / -1; }
+.movers-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr)); gap: 20px 32px; align-items: start; }
+.movers-grupo { min-width: 0; }
+.movers-titulo { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; padding: 8px 12px; border-radius: var(--radius-sm); font-size: var(--fs-m); font-weight: 800; }
+.movers-titulo .trend-icon { width: 20px; height: 20px; margin: 0; }
+.movers-n { margin-left: auto; font-variant-numeric: tabular-nums; }
+.movers-suben .movers-titulo { background: var(--up-soft); }
+.movers-bajan .movers-titulo { background: var(--down-soft); }
+.movers-suben :is(.movers-titulo, .mover-pct) { color: var(--up); }
+.movers-bajan :is(.movers-titulo, .mover-pct) { color: var(--down); }
+.mover-row, .objetivo-row { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: var(--radius-sm); cursor: pointer; }
+.mover-row:hover, .objetivo-row:hover { background: var(--surface-hover); }
+.mover-pct { font-size: var(--fs-l); font-weight: 800; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mover-precio { font-size: var(--fs-s); font-weight: 600; color: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.movers-nada { margin: 0; padding: 12px; font-size: var(--fs-s); color: var(--text-muted); }
+.movers-mas summary { display: flex; align-items: center; min-height: 44px; padding: 0 12px; font-size: var(--fs-s); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.movers-mas:not([open]) .mas-ocultar, .movers-mas[open] .mas-ver { display: none; }
+.mover-row .rc-set { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.movers-pie { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--border-color); font-size: var(--fs-xs); color: var(--text-muted); }
+.movers-pie p { margin: 8px 0 0; }
+.alert-threshold { display: flex; gap: 8px; align-items: center; font-size: var(--fs-s); color: var(--text-primary); }
+.alert-threshold input { width: 64px; min-height: 44px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-color); color: inherit; font: inherit; }
+.objetivo-row { margin-bottom: 12px; background: var(--surface-hover); }
 
 /* Análisis, avisos y herramientas de la colección */
 .an-sub { margin: 14px 0 4px; font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
@@ -3058,7 +2992,7 @@ body.scanning .search-panel { display: none; }
 
 /* Foco de teclado sobre fondos oscuros */
 .dark-hero-card :focus-visible, .portfolio-hero-card :focus-visible, .scanner-container :focus-visible { outline-color: var(--accent-color); }
-.recent-card-row:focus-visible, .alert-row-item:focus-visible { outline-offset: -2px; }
+.recent-card-row:focus-visible, .mover-row:focus-visible, .objetivo-row:focus-visible { outline-offset: -2px; }
 #app-content:focus { outline: none; }
 
 /* Avisos breves, con «Deshacer» cuando se puede volver atrás */

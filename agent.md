@@ -7,7 +7,7 @@ Este documento sirve como manual de referencia técnico, arquitectónico y opera
 ## 1. Visión General del Proyecto
 
 - **Nombre del Producto:** Kard Lume (repositorio SnapTCG)
-- **Versión Actual:** 3.21.1
+- **Versión Actual:** 3.22.0
 - **Autor / Estudio:** Sangar Studio
 - **Propósito:** Herramienta web móvil y de escritorio (multi-dispositivo) de alto rendimiento para jugadores y coleccionistas de Trading Card Games (TCG). Permite escanear cartas físicas mediante la cámara con OCR continuo multilingüe (Chino Simplificado y Tradicional, Japonés, Coreano, Español, Inglés), consultar precios de mercado desde APIs públicas (los de la colección se actualizan una vez al día), gestionar colecciones con estética inspirada en el diseño oficial de Figma (Kard Lume Pro) y Collectr, y construir mazos competitivos con validación estricta de reglas de formato (Pokémon Standard, Magic Standard y Commander).
 - **Filosofía Técnica:** **Vanilla Web Stack puro (Zero-Build)**. Sin compiladores, sin bundlers pesados, sin TypeScript o frameworks SPA como React/Vue. Todo se ejecuta directamente en el navegador con HTML5 semántico, CSS3 moderno con variables y JavaScript modular (ES6+).
@@ -323,8 +323,9 @@ Todos los tokens viven en `:root`, al principio de [`css/style.css`](css/style.c
     - Valor Total: Tarjeta Obsidian (`#172231`), cifra principal en negrita, badge de tendencia y barra verde lima inferior.
     - Total Cartas: Conteo total con barra de desglose de 3 segmentos (lima, púrpura, ámbar) y puntos de leyenda.
     - Rendimiento Estimado: Porcentaje y gráfica de línea SVG suavizada en verde lima.
-  - **Módulo «Lo que más se mueve»:**
-    - Ranking ordenado (`01`, `02`, `03`) con miniaturas de arte, barra de rendimiento lima, precios y badges porcentuales.
+  - **Panel «Suben y bajan» (`alertsHtml()` en `js/alerts.js`):** sustituye a «Alertas» y «Lo que más se mueve».
+    - Dos grupos, Suben y Bajan, con las cartas tuyas y seguidas que cambian más que el umbral en 7 días. Arriba, los precios objetivo alcanzados.
+    - El sentido se da por grupo, flecha y signo; el color solo lo refuerza.
   - **Módulo «Mazo activo»:**
     - Visualizador de cartas en abanico 3D (`.fanned-cards` / `.fan-card-1`, `.fan-card-2`, `.fan-card-3`) con perspectiva CSS inclinada (`rotate(-10deg)`, `rotate(0deg)`, `rotate(10deg)`) y animación al pasar el cursor.
     - Barra de progreso de rareza y estadísticas del mazo.
