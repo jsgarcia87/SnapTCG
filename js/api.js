@@ -403,13 +403,64 @@ async function pokemonLegacy(nombre) {
   });
 }
 
+/* ───────────── Nombres parecidos, para lecturas de la cámara con alguna letra mal ───────────── */
+
+const PARECIDO_MIN = 0.7;        // parte del nombre que tiene que coincidir
+const PARECIDO_MARGEN = 0.04;    // nombres casi empatados con el mejor: se ofrecen también
+const listasNombres = {};        // idioma → promesa con [{ nombre, clave }]
+
+/** Letras que la cámara confunde (I, l y 1; O y 0…), igualadas para comparar. */
+const claveLectura = (s) => sinAcentos(s).replace(/[l1|!]/g, "i").replace(/0/g, "o").replace(/5/g, "s").replace(/8/g, "b").replace(/rn/g, "m").replace(/[\s'’.\-:]/g, "");
+
+/** Los nombres de las cartas en un idioma (data/nombres, se cargan al primer uso). */
+function listaNombres(lang) {
+  return listasNombres[lang] ||= fetchJSON(new URL(`data/nombres/${lang}.json`, document.baseURI).href, { retries: 1 })
+    .then(ns => ns.map(nombre => ({ nombre, clave: claveLectura(nombre) })))
+    .catch(() => { delete listasNombres[lang]; return []; });
+}
+
+/** Errores mínimos para encontrar `nombre` dentro de `texto`: lo que sobre delante o detrás no cuenta. */
+function erroresDentro(nombre, texto) {
+  let previa = new Array(texto.length + 1).fill(0);
+  for (let i = 1; i <= nombre.length; i++) {
+    const fila = [i];
+    for (let j = 1; j <= texto.length; j++)
+      fila[j] = Math.min(previa[j] + 1, fila[j - 1] + 1, previa[j - 1] + (nombre[i - 1] === texto[j - 1] ? 0 : 1));
+    previa = fila;
+  }
+  return Math.min(...previa);
+}
+
+/** Hasta tres nombres de carta parecidos a un texto leído con la cámara, el mejor primero. */
+async function nombresParecidos(texto, lang = "all") {
+  const leido = claveLectura(texto);
+  const idiomas = /[\uAC00-\uD7AF]/.test(texto) ? ["ko"] : /[\u3040-\u30FF]/.test(texto) ? ["ja"]
+    : /[\u4E00-\u9FFF\u3400-\u4DBF]/.test(texto) ? ["zh-cn", "zh-tw", "ja"] : ["es", "en"].includes(lang) ? [lang] : ["en", "es"];
+  const cjk = hasCJK(texto), minimo = cjk ? 2 : 3;
+  if (leido.length < minimo) return [];
+
+  const vistos = new Set(), puntuados = [];
+  for (const l of idiomas) for (const { nombre, clave } of await listaNombres(l)) {
+    if (clave.length < minimo || vistos.has(nombre)) continue;
+    vistos.add(nombre);
+    const errores = erroresDentro(clave, leido), parecido = 1 - errores / clave.length;
+    const cubierto = Math.min(1, (clave.length - errores) / leido.length);
+    // Un nombre corto aparece por casualidad en cualquier texto: tiene que ser casi todo lo leído y sin errores
+    if (parecido < PARECIDO_MIN || (!cjk && clave.length <= 4 && (errores || cubierto < 0.75))) continue;
+    // Entre nombres igual de parecidos gana el que explica más texto: «Charizard ex» antes que «Charizard»
+    puntuados.push({ nombre, lang: l, puntos: parecido * 0.6 + cubierto * 0.4 });
+  }
+  puntuados.sort((a, b) => b.puntos - a.puntos);
+  return puntuados.filter(p => p.puntos >= puntuados[0].puntos - PARECIDO_MARGEN && p.puntos >= PARECIDO_MIN).slice(0, 3);
+}
+
 /**
  * Busca cartas Pokémon por nombre con soporte de filtro de idioma y tolerancia a fallos.
  * @param {string} nombre
  * @param {string} lang "all" | "en" | "es" | "ja" | "zh" | "zh-cn" | "zh-tw" | "ko" | "fr" | "de" | "it" | "pt"
  * @returns {Promise<CardResult[]>}
  */
-async function buscarPokemon(nombre, lang = "all") {
+async function buscarPokemon(nombre, lang = "all", { parecidas = false } = {}) {
   const cleanQuery = nombre.trim();
   const collectorNum = extraerNumeroColeccionista(cleanQuery);
   const baseName = normalizarNombrePokemon(cleanQuery);
@@ -488,6 +539,14 @@ async function buscarPokemon(nombre, lang = "all") {
       if (cards.length === 0 && l !== "en") {
         cards = await intento(pokemonTCGdexLocalId(collectorNum, "en"));
       }
+    }
+
+    // Lectura con la cámara: si ningún nombre coincide del todo, se buscan los más parecidos
+    if (parecidas && !cards.some(c => sinAcentos(c.nombre) === sinAcentos(cleanQuery))) {
+      const listas = await Promise.all((await nombresParecidos(cleanQuery, l)).map(p => intento(consultarTermino(p.nombre, p.lang).then(r => r.filter(c => c.nombre === p.nombre)))));
+      const vistas = new Set();
+      cards = [...listas.flat(), ...cards].filter(c => { const k = `${c.id}~${c.lang}`; return !vistas.has(k) && vistas.add(k); });
+      if (cards.length) return cards.slice(0, TCGDEX_LIMIT);
     }
 
     // 4. Fallback internacional a inglés si se buscaba en un idioma específico sin resultados
@@ -649,12 +708,12 @@ async function obtenerCartaPorId(juego, id, lang = "en") {
  * @param {string} lang "all" | "en" | "es" | "ja"
  * @returns {Promise<CardResult[]>}
  */
-async function buscarCartas(nombre, juego, lang = "all") {
-  const key = `search:${juego}:${lang}:${nombre.trim().toLowerCase()}`;
+async function buscarCartas(nombre, juego, lang = "all", { parecidas = false } = {}) {
+  const key = `search:${juego}:${lang}:${nombre.trim().toLowerCase()}${parecidas ? ":parecidas" : ""}`;
   const fresh = cacheGet(key, TTL_SEARCH);
   if (fresh) return fresh.data;
   try {
-    const cards = await (juego === "magic" ? buscarMagic(nombre, lang) : buscarPokemon(nombre, lang));
+    const cards = await (juego === "magic" ? buscarMagic(nombre, lang) : buscarPokemon(nombre, lang, { parecidas }));
     cacheSet(key, cards);   // en Pokémon los precios se completan después, por ficha (caché propia)
     return cards;
   } catch (err) {

@@ -3169,3 +3169,7 @@ body.scanning .search-panel { display: none; }
 @media (min-width: 640px) { .hw-title { font-size: var(--fs-xl); } }
 @media (max-width: 639px) { .hw-title { font-size: var(--fs-l); } }
 small { font-size: var(--fs-xs); }
+
+/* «Seguir escaneando» ocupa su propia fila: con los otros dos botones no cabe en un móvil */
+.scanner-actions-bar { flex-wrap: wrap; }
+#btn-scanner-resume { flex: 1 0 100%; }
