@@ -2,7 +2,7 @@
 
 **Kard Lume** es una herramienta profesional de gestión para jugadores de TCG (Trading Card Games). Permite escanear cartas físicamente, consultar precios de mercado y construir mazos de **Pokémon TCG** y **Magic: The Gathering** comprobando las reglas del formato.
 
-![Versión](https://img.shields.io/badge/Versi%C3%B3n-3.21.1-gold)
+![Versión](https://img.shields.io/badge/Versi%C3%B3n-3.22.0-gold)
 ![Tech](https://img.shields.io/badge/Tech-Vanilla_JS-blue)
 ![OCR](https://img.shields.io/badge/OCR-Tesseract.js-green)
 

@@ -112,50 +112,82 @@ function abrirSeguida(encodedId) {
 /* ───────────── Evaluación de alertas ───────────── */
 
 /**
- * Alertas activas con los precios guardados. Cada una: { tipo, card, texto, open }.
- * Tipos: "below"/"above" (objetivo alcanzado) y "up"/"down" (movimiento de 7 días ≥ umbral).
+ * Lo que enseña el panel «Suben y bajan», con los precios guardados: cartas tuyas y seguidas.
+ * `objetivos`: precio objetivo alcanzado. `suben`/`bajan`: cambio de 7 días ≥ umbral, el mayor primero.
+ * `quietas`: cuántas han cambiado menos. `sinDatos`: cuántas no tienen precio de hace 7 días.
  */
 function evaluateAlerts() {
-  const out = [];
+  const out = { objetivos: [], suben: [], bajan: [], quietas: 0, sinDatos: 0 };
   const umbral = alertPct();
-  const vistas = new Set();
-  const openFor = (c, key) => key ? `abrirCartaGuardada('${encKey(key)}')` : `abrirSeguida('${encodeURIComponent(c.id).replace(/'/g, "%27")}')`;
+  const seguida = c => `abrirSeguida('${encodeURIComponent(c.id).replace(/'/g, "%27")}')`;
 
-  watchlist.forEach(w => {
-    const p = getCardActivePrice(w.card);
+  watchlist.forEach(({ card, below, above }) => {
+    const p = getCardActivePrice(card);
     if (p == null) return;
-    const m = formatMoney(p, w.card.moneda);
-    if (w.below != null && p <= w.below) out.push({ tipo: "below", card: w.card, texto: `bajó a ${m} (objetivo ≤ ${formatMoney(w.below, w.card.moneda)})`, open: openFor(w.card) });
-    if (w.above != null && p >= w.above) out.push({ tipo: "above", card: w.card, texto: `subió a ${m} (objetivo ≥ ${formatMoney(w.above, w.card.moneda)})`, open: openFor(w.card) });
+    const m = v => formatMoney(v, card.moneda);
+    if (below != null && p <= below) out.objetivos.push({ card, texto: `Ha bajado a ${m(p)}. Tu objetivo: ${m(below)} o menos`, open: seguida(card) });
+    if (above != null && p >= above) out.objetivos.push({ card, texto: `Ha subido a ${m(p)}. Tu objetivo: ${m(above)} o más`, open: seguida(card) });
   });
 
-  const candidatas = [...collection.map(e => ({ card: e.card, key: e.key })), ...watchlist.map(w => ({ card: w.card, key: null }))];
-  candidatas.forEach(({ card, key }) => {
-    if (vistas.has(card.id)) return;
-    vistas.add(card.id);
-    const t = getCardActiveTrend(card);
-    const d7 = t && t.d7;
-    if (d7 == null || Math.abs(d7) < umbral) return;
-    out.push({ tipo: d7 > 0 ? "up" : "down", card, texto: `${d7 > 0 ? "sube" : "baja"} un ${formatPct(d7, { dec: 0 })} en 7 días`, open: openFor(card, key) });
+  // Normal, holo y reverse de una misma carta tienen precios distintos: cada acabado cuenta aparte
+  const vistas = new Set();
+  const candidatas = [...collection.map(e => ({ card: e.card, open: `abrirCartaGuardada('${encKey(e.key)}')` })),
+    ...watchlist.map(w => ({ card: w.card, open: seguida(w.card), seguida: true }))];
+  candidatas.forEach(c => {
+    const id = [c.card.id, c.card.lang, c.card.selectedVariant || "normal"].join("~");
+    if (vistas.has(id)) return;
+    vistas.add(id);
+    const pct = getCardActiveTrend(c.card)?.d7;
+    if (pct == null) out.sinDatos++;
+    else if (Math.abs(pct) < umbral) out.quietas++;
+    else (pct > 0 ? out.suben : out.bajan).push({ ...c, pct });
   });
+  [out.suben, out.bajan].forEach(l => l.sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct)));
   return out;
 }
 
-const ALERT_LABEL = { below: "Objetivo de bajada", above: "Objetivo de subida", up: "Al alza", down: "A la baja" };
+const MOVERS_VISIBLES = 5;
+
+function moverRowHtml({ card, open, pct, seguida }) {
+  const v = card.selectedVariant;
+  const detalle = [card.set, v && v !== "normal" ? formatVariantName(v) : "", seguida ? "La sigues" : ""].filter(Boolean).join(" · ");
+  return `
+      <div class="mover-row" role="button" tabindex="0" onclick="${open}">
+        <img src="${esc(card.imagenThumb || "")}" alt="" class="rc-thumb" loading="lazy">
+        <div class="rc-info"><span class="rc-name">${esc(card.nombre)}</span><span class="rc-set">${esc(detalle)}</span></div>
+        <div class="rc-price"><span class="mover-pct">${formatPct(pct, { dec: 0, signo: true })}</span>
+          <span class="mover-precio">${esc(formatMoney(getCardActivePrice(card), card.moneda) || "—")}</span></div>
+      </div>`;
+}
+
+function moversGrupoHtml(tipo, lista) {
+  const sube = tipo === "suben", resto = lista.slice(MOVERS_VISIBLES);
+  return `
+    <section class="movers-grupo movers-${tipo}">
+      <h4 class="movers-titulo">${sube ? HEROICONS.arrowTrendingUp : HEROICONS.arrowTrendingDown}<span>${sube ? "Suben" : "Bajan"}</span><span class="movers-n">${lista.length}</span></h4>
+      ${lista.length ? lista.slice(0, MOVERS_VISIBLES).map(moverRowHtml).join("")
+        : `<p class="movers-nada">Ninguna carta ${sube ? "sube" : "baja"} un ${formatPct(alertPct())} o más.</p>`}
+      ${resto.length ? `<details class="movers-mas"><summary><span class="mas-ver">Ver ${resto.length} más</span><span class="mas-ocultar">Ver menos</span></summary>${resto.map(moverRowHtml).join("")}</details>` : ""}
+    </section>`;
+}
 
 function alertsHtml() {
-  const list = evaluateAlerts();
-  const umbral = alertPct();
-  const ctrl = `<label class="alert-threshold">Avisar de movimientos ≥
-      <input type="number" min="1" max="100" step="1" value="${umbral}" onchange="setAlertPct(this.value)" aria-label="Umbral de movimiento en porcentaje"> %</label>`;
-  if (!list.length) {
-    return `${ctrl}<div class="hpc-empty-state"><p class="hpc-empty-title">Sin alertas ahora</p>
-      <p class="hpc-empty-desc">${watchlist.length ? `Siguiendo ${plural(watchlist.length, "carta")}. ` : ""}Abre una carta y pulsa «Seguir» para fijar un precio objetivo.</p></div>`;
-  }
-  return ctrl + list.map(a => `
-    <div class="alert-row-item alert-${a.tipo}" onclick="${a.open}" role="button" tabindex="0">
+  const { objetivos, suben, bajan, quietas, sinDatos } = evaluateAlerts();
+  const notas = [
+    quietas ? `${plural(quietas, "carta")} con un cambio menor.` : "",
+    sinDatos ? `${plural(sinDatos, "carta")} sin datos de 7 días.` : "",
+    [...suben, ...bajan].some(m => m.card.tipo === "pokemon") ? "En Pokémon se compara el último día de ventas con la media de 7 días." : ""
+  ].filter(Boolean).join(" ");
+  return `
+    ${objetivos.map(a => `
+    <div class="objetivo-row" onclick="${a.open}" role="button" tabindex="0">
       <img src="${esc(a.card.imagenThumb || "")}" alt="" class="rc-thumb" loading="lazy">
-      <div class="rc-info"><span class="rc-name">${esc(a.card.nombre)}</span>
-        <span class="rc-set"><strong>${ALERT_LABEL[a.tipo]}:</strong> ${esc(a.texto)}</span></div>
-    </div>`).join("");
+      <div class="rc-info"><span class="rc-name">${esc(a.card.nombre)}</span><span class="rc-set">${esc(a.texto)}</span></div>
+    </div>`).join("")}
+    <div class="movers-grid">${moversGrupoHtml("suben", suben)}${moversGrupoHtml("bajan", bajan)}</div>
+    <div class="movers-pie">
+      <label class="alert-threshold">Mostrar cambios desde
+        <input type="number" min="1" max="100" step="1" value="${alertPct()}" onchange="setAlertPct(this.value)" aria-label="Cambio mínimo en porcentaje"> %</label>
+      ${notas ? `<p>${notas}</p>` : ""}
+    </div>`;
 }

@@ -47,3 +47,15 @@ test("el rango del Inicio cambia la gráfica y la variación", async () => {
   const r = await app.run(`return ["all", "30d", "7d"].map(k => { const d = homeRangeData(rows, k); return [d.pts.length, Math.round(d.pct)]; })`, { rows });
   assert.deepEqual(r, [[5, 140], [3, 50], [2, 20]]);
 });
+
+test("«Suben y bajan» separa las cartas por sentido, con signo y de mayor a menor cambio", async () => {
+  const r = await cargarApp().run(`
+    const carta = (id, d7, extra = {}) => ({ key: id + (extra.selectedVariant || ""), qty: 1, card: { id, nombre: id, tipo: "magic", moneda: "eur", precio: 1, precioFoil: 2,
+      tendencia: d7 == null ? null : { d7 }, variantTrends: { holo: { d7: -60 } }, ...extra } });
+    collection = [carta("poco", 12), carta("mucho", 219), carta("baja", -18), carta("quieta", 3), carta("nueva", null), carta("mucho", 219, { selectedVariant: "holo" })];
+    watchlist = [{ id: "mucho", card: carta("mucho", 219).card, below: null, above: 1 }, { id: "ajena", card: carta("ajena", -30).card, below: 0.5, above: null }];
+    const { objetivos, suben, bajan, quietas, sinDatos } = evaluateAlerts(), html = alertsHtml();
+    return { objetivos: objetivos.map(a => a.card.id), suben: suben.map(a => a.card.id), bajan: bajan.map(a => a.card.id + " " + a.pct), quietas, sinDatos,
+      signos: html.includes("+219\u00a0%") && html.includes("−18\u00a0%"), orden: html.indexOf("Suben") < html.indexOf("Bajan") };`);
+  assert.deepEqual(r, { objetivos: ["mucho"], suben: ["mucho", "poco"], bajan: ["mucho -60", "ajena -30", "baja -18"], quietas: 1, sinDatos: 1, signos: true, orden: true });
+});

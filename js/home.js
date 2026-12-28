@@ -59,46 +59,6 @@ function pintarRangoHome() {
     : `<p class="mcl-footer-text">Aún no hay suficientes días guardados para la gráfica.</p>`;
 }
 
-function moversHtml() {
-  const list = collection;
-  const con = list.filter(e => Math.abs(getCardActiveTrend(e.card)?.d7 ?? 0) >= 1);
-
-  if (con.length === 0) {
-    return `
-      <div class="hpc-empty-state">
-        <p class="hpc-empty-title">Precios estables</p>
-        <p class="hpc-empty-desc">Ninguna de tus cartas ha cambiado más de un 1 % en 7 días.</p>
-      </div>`;
-  }
-
-  const sorted = [...con].sort((a, b) => {
-    const tB = Math.abs(getCardActiveTrend(b.card)?.d7 ?? 0);   // lo que más se mueve: subidas y bajadas
-    const tA = Math.abs(getCardActiveTrend(a.card)?.d7 ?? 0);
-    return tB - tA;
-  }).slice(0, 3);
-
-  return sorted.map((e, idx) => {
-    const num = String(idx + 1).padStart(2, "0");
-    const precio = getCardActivePrice(e.card), pct = getCardActiveTrend(e.card)?.d7;
-    const priceStr = formatMoney(precio, e.card.moneda) || "—";
-    return `
-      <div class="mover-row" role="button" tabindex="0" onclick="abrirCartaGuardada('${encKey(e.key)}')">
-        <span class="mover-rank">${num}</span>
-        <div class="mover-thumb-wrapper">
-          <img src="${esc(e.card.imagenThumb || '')}" alt="${esc(e.card.nombre)}" loading="lazy">
-        </div>
-        <div class="mover-details">
-          <span class="mover-card-name">${esc(e.card.nombre)}</span>
-          <span class="mover-card-set">${esc(e.card.set || 'Edición')}</span>
-        </div>
-        <div class="mover-price-wrap">
-          <span class="mover-price-val">${esc(priceStr)}</span>
-          ${trendBadge(pct)}
-        </div>
-      </div>`;
-  }).join("");
-}
-
 function recentCardsHtml() {
   const recent = [...collection].slice(-3).reverse();
   return recent.map(e => `
@@ -206,13 +166,12 @@ function mazoActivoHtml() {
 }
 
 function alertasPanelHtml() {
-  const n = evaluateAlerts().length;
   return `
-      <div class="home-panel-card">
+      <div class="home-panel-card movers-panel">
         <div class="hpc-header">
-          <h3 class="hpc-title">Alertas ${n ? `<small>${n}</small>` : ""}</h3>
+          <h3 class="hpc-title">Suben y bajan <small>7 días</small></h3>
         </div>
-        <div class="hpc-alerts-list">${alertsHtml()}</div>
+        ${alertsHtml()}
       </div>`;
 }
 
@@ -309,7 +268,7 @@ async function renderHome() {
       </div>
     </div>
 
-    <!-- Fila 2: Alertas + Últimas cartas -->
+    <!-- Fila 2: lo que sube y baja, a todo el ancho; debajo, últimas cartas y mazo activo -->
     <div class="home-middle-grid">
 ${alertasPanelHtml()}
 
@@ -321,20 +280,6 @@ ${alertasPanelHtml()}
         </div>
         <div class="recent-cards-list">
           ${recentCardsHtml()}
-        </div>
-      </div>
-    </div>
-
-    <!-- Fila 3: Lo que más se mueve + Mazo activo -->
-    <div class="home-middle-grid">
-      <!-- Columna Izquierda: Lo que más se mueve -->
-      <div class="home-panel-card">
-        <div class="hpc-header">
-          <h3 class="hpc-title">Lo que más se mueve <small>7 días</small></h3>
-          <button class="hpc-link-btn" onclick="switchTab('collection')">Ver todas</button>
-        </div>
-        <div class="hpc-movers-list">
-          ${moversHtml()}
         </div>
       </div>
 

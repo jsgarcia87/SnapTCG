@@ -116,7 +116,7 @@ function trendBadge(pct) {
   const icon = typeof HEROICONS !== "undefined"
     ? (up ? HEROICONS.arrowTrendingUp : HEROICONS.arrowTrendingDown)
     : (up ? "▲" : "▼");
-  return `<span class="trend ${up ? "trend-up" : "trend-down"}">${icon} ${formatPct(pct, { dec: 0 })}</span>`;
+  return `<span class="trend ${up ? "trend-up" : "trend-down"}">${icon} ${formatPct(pct, { dec: 0, signo: true })}</span>`;
 }
 
 /** Fecha de referencia del precio de una carta: la de la fuente o, si no hay, cuándo la consultamos. */
