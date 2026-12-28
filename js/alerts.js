@@ -114,10 +114,11 @@ function abrirSeguida(encodedId) {
 /**
  * Lo que enseña el panel «Suben y bajan», con los precios guardados: cartas tuyas y seguidas.
  * `objetivos`: precio objetivo alcanzado. `suben`/`bajan`: cambio de 7 días ≥ umbral, el mayor primero.
+ * Suben y bajan son del juego elegido; un objetivo alcanzado avisa siempre, sea del juego que sea.
  * `quietas`: cuántas han cambiado menos. `sinDatos`: cuántas no tienen precio de hace 7 días.
  */
 function evaluateAlerts() {
-  const out = { objetivos: [], suben: [], bajan: [], quietas: 0, sinDatos: 0 };
+  const out = { objetivos: [], suben: [], bajan: [], quietas: 0, sinDatos: 0, hay: false };
   const umbral = alertPct();
   const seguida = c => `abrirSeguida('${encodeURIComponent(c.id).replace(/'/g, "%27")}')`;
 
@@ -132,11 +133,12 @@ function evaluateAlerts() {
   // Normal, holo y reverse de una misma carta tienen precios distintos: cada acabado cuenta aparte
   const vistas = new Set();
   const candidatas = [...collection.map(e => ({ card: e.card, open: `abrirCartaGuardada('${encKey(e.key)}')` })),
-    ...watchlist.map(w => ({ card: w.card, open: seguida(w.card), seguida: true }))];
+    ...watchlist.map(w => ({ card: w.card, open: seguida(w.card), seguida: true }))].filter(c => c.card.tipo === juegoActual);
   candidatas.forEach(c => {
     const id = [c.card.id, c.card.lang, c.card.selectedVariant || "normal"].join("~");
     if (vistas.has(id)) return;
     vistas.add(id);
+    out.hay = true;
     const pct = getCardActiveTrend(c.card)?.d7;
     if (pct == null) out.sinDatos++;
     else if (Math.abs(pct) < umbral) out.quietas++;
@@ -172,7 +174,7 @@ function moversGrupoHtml(tipo, lista) {
 }
 
 function alertsHtml() {
-  const { objetivos, suben, bajan, quietas, sinDatos } = evaluateAlerts();
+  const { objetivos, suben, bajan, quietas, sinDatos, hay } = evaluateAlerts();
   const notas = [
     quietas ? `${plural(quietas, "carta")} con un cambio menor.` : "",
     sinDatos ? `${plural(sinDatos, "carta")} sin datos de 7 días.` : "",
@@ -184,10 +186,10 @@ function alertsHtml() {
       <img src="${esc(a.card.imagenThumb || "")}" alt="" class="rc-thumb" loading="lazy">
       <div class="rc-info"><span class="rc-name">${esc(a.card.nombre)}</span><span class="rc-set">${esc(a.texto)}</span></div>
     </div>`).join("")}
-    <div class="movers-grid">${moversGrupoHtml("suben", suben)}${moversGrupoHtml("bajan", bajan)}</div>
+    ${!hay ? `<div class="hpc-empty-state">${sinCartasHtml()}</div>` : `<div class="movers-grid">${moversGrupoHtml("suben", suben)}${moversGrupoHtml("bajan", bajan)}</div>
     <div class="movers-pie">
       <label class="alert-threshold">Mostrar cambios desde
         <input type="number" min="1" max="100" step="1" value="${alertPct()}" onchange="setAlertPct(this.value)" aria-label="Cambio mínimo en porcentaje"> %</label>
       ${notas ? `<p>${notas}</p>` : ""}
-    </div>`;
+    </div>`}`;
 }

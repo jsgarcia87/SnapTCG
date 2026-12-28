@@ -14,7 +14,8 @@ const SUPABASE_JS_SRI = "sha384-WmjsOVSSw3JNqIKfmDU35+uddOzBdP9PlYIWCg7xdnVOesjW
 let collection = [];          // [{ card, qty }]
 let sbClient = null;
 let sbSession = null;
-let collectionFilter = { game: "all", finish: "all", lang: "all", sort: "value-desc", text: "" };
+let collectionFilter = { game: "elegido",   // el de la cabecera, o "all" para ver los dos
+  finish: "all", lang: "all", sort: "value-desc", text: "" };
 
 /** Clave de una fila de colección: la misma carta en otra variante, estado o idioma es otra fila. */
 const entryKey = (c) => [c.id, c.selectedVariant || "normal", c.condition || "NM", (c.lang || "en").toLowerCase()].join("~");
@@ -587,7 +588,7 @@ function renderCollection() {
   const text = (collectionFilter.text || "").toLowerCase();
 
   let list = collection
-    .filter(e => collectionFilter.game === "all" || e.card.tipo === collectionFilter.game)
+    .filter(e => collectionFilter.game === "all" || e.card.tipo === juegoActual)
     .filter(e => {
       if (collectionFilter.finish === "all") return true;
       const v = e.card.selectedVariant;
@@ -623,7 +624,7 @@ function renderCollection() {
     .map(l => [l, formatLanguageName(l)]).sort((a, b) => a[1].localeCompare(b[1]));
 
   const analisis = collectionTab === "analysis";
-  const filtrosActivos = ["game", "finish", "lang"].filter(k => collectionFilter[k] !== "all").length;
+  const filtrosActivos = (collectionFilter.game === "all") + ["finish", "lang"].filter(k => collectionFilter[k] !== "all").length;
 
   root.innerHTML = `
     ${cloudConfigured() ? `<div class="col-mode">${esc(mode)}</div>` : "" /* en modo demo ya lo dice la cabecera */}
@@ -665,7 +666,7 @@ function renderCollection() {
     </div>
 
     <div class="filtros" id="col-panel-filtros" ${collectionPanel === "filtros" ? "" : "hidden"}>
-      ${filtro("game", "Juego", [["all", "Todos"], ["pokemon", "Pokémon"], ["magic", "Magic"]])}
+      ${filtro("game", "Juego", [["elegido", "El elegido arriba"], ["all", "Pokémon y Magic"]])}
       ${filtro("finish", "Acabado", [["all", "Todos"], ["normal", "Normal"], ["holo", "Holo"], ["reverse", "Reverse"]])}
       ${filtro("lang", "Idioma", [["all", "Todos"], ...idiomas])}
       ${filtro("sort", "Ordenar", [["value-desc", "Más valor"], ["value-asc", "Menos valor"], ["name-asc", "Nombre"], ["qty-desc", "Más copias"]])}
@@ -678,7 +679,8 @@ function renderCollection() {
       ${editable ? importarCsvHtml("dab-btn") : ""}
     </div>
 
-    ${list.length === 0 ? `<div class="an-empty">No hay cartas que coincidan con los filtros.</div>` : ""}
+    ${list.length ? `<p class="col-resumen"><strong>${collectionFilter.game === "all" ? "Pokémon y Magic" : GAME_NAMES[juegoActual]}</strong> · ${plural(list.reduce((s, e) => s + e.qty, 0), "carta")} · ${esc(formatValue(sumValue(list)))}</p>`
+      : `<div class="an-empty">${collection.some(e => collectionFilter.game === "all" || e.card.tipo === juegoActual) ? "No hay cartas que coincidan con los filtros." : sinCartasHtml()}</div>`}
 
     <div class="results-grid" style="display:grid">
       ${list.map(e => {

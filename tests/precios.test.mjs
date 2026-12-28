@@ -49,7 +49,7 @@ test("el rango del Inicio cambia la gráfica y la variación", async () => {
 });
 
 test("«Suben y bajan» separa las cartas por sentido, con signo y de mayor a menor cambio", async () => {
-  const r = await cargarApp().run(`
+  const r = await cargarApp().run(`setGame("magic");
     const carta = (id, d7, extra = {}) => ({ key: id + (extra.selectedVariant || ""), qty: 1, card: { id, nombre: id, tipo: "magic", moneda: "eur", precio: 1, precioFoil: 2,
       tendencia: d7 == null ? null : { d7 }, variantTrends: { holo: { d7: -60 } }, ...extra } });
     collection = [carta("poco", 12), carta("mucho", 219), carta("baja", -18), carta("quieta", 3), carta("nueva", null), carta("mucho", 219, { selectedVariant: "holo" })];

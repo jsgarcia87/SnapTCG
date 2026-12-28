@@ -144,12 +144,8 @@ function updateFormat() {
 
 function addCardToDeck(card, juego) {
   cerrarDeshacer();
-  const juegoMazo = currentDeck.length ? juegoDelMazo() : card.tipo || juego;
-  if (card.tipo && card.tipo !== juegoMazo) {
-    showDeckToast(`Este mazo es de ${GAME_NAMES[juegoMazo]}: crea uno nuevo para cartas de ${GAME_NAMES[card.tipo]}`, "warn");
-    return;
-  }
-  juego = juegoMazo;
+  juego = card.tipo || (currentDeck.length ? juegoDelMazo() : juego);
+  abrirEditorDe(juego);   // cada juego tiene su mazo: nunca se mezclan
   const rules = rulesOf(juego, currentFormat);
   const total = totalCards();
   
@@ -211,17 +207,29 @@ function toggleCommander(cardId) {
   renderDeckStats();
 }
 
-/** Selector de juego del editor: un mazo con cartas no cambia de juego. */
-function setDeckGame(juego) {
-  if (currentDeck.length && juego !== juegoDelMazo()) {
-    showDeckToast(`Este mazo es de ${GAME_NAMES[juegoDelMazo()]}: pulsa «Nuevo» para empezar uno de ${GAME_NAMES[juego]}`, "warn");
-    return;
+const editoresPorJuego = {};   // juego → función que recupera el mazo que quedó abierto en ese juego
+
+/** Deja en el editor el mazo de un juego. El del otro, guardado o no, se aparta tal cual y vuelve al volver a su juego. */
+function abrirEditorDe(juego) {
+  const guardado = allDecks.find(d => d.id === editingDeckId);
+  if (currentDeck.length ? juegoDelMazo() !== juego : guardado && guardado.juego !== juego) {
+    cerrarDeshacer();
+    if (currentDeck.length) editoresPorJuego[juegoDelMazo()] = fotoDelEditor();
+    vaciarEditor();
   }
+  if (!currentDeck.length && editoresPorJuego[juego]) { cerrarDeshacer(); editoresPorJuego[juego](false); }
+  delete editoresPorJuego[juego];
+}
+
+/** Cambia de juego la app y el editor de mazos. */
+function setDeckGame(juego) {
   cerrarDeshacer();
   setGame(juego);
+  abrirEditorDe(juego);
   syncFormatSelector();
   renderDeckList();
   renderDeckStats();
+  renderDeckLibrary();
 }
 
 /** Commander solo existe en Magic. */
@@ -379,12 +387,13 @@ function renderDeckLibrary() {
   const el = document.getElementById("deck-library-list");
   el.innerHTML = "";
 
-  if (allDecks.length === 0) {
-    el.innerHTML = `<div class="deck-list-empty">No tienes mazos guardados.</div>`;
+  if (!allDecks.some(d => d.juego === juegoActual)) {
+    el.innerHTML = `<div class="deck-list-empty">No tienes mazos de ${GAME_NAMES[juegoActual]} guardados.</div>`;
     return;
   }
 
   allDecks.forEach((deck, idx) => {
+    if (deck.juego !== juegoActual) return;
     const item = document.createElement("div");
     item.className = "saved-deck-item";
     item.onclick = (e) => { if(e.target.tagName !== 'BUTTON') loadDeck(idx); };
@@ -447,26 +456,32 @@ function mazoSinGuardar() {
 /** Guarda el estado del editor y devuelve la función que lo recupera. */
 function fotoDelEditor() {
   const f = { cards: currentDeck, game: deckGame, id: editingDeckId, base: editingDeckBase, formato: currentFormat,
-    nombre: document.getElementById("deck-name-input").value, juego: juegoDelMazo() };
-  return () => {
+    nombre: document.getElementById("deck-name-input").value, juego: juegoDelMazo(), guardado: allDecks.find(d => d.id === editingDeckId) };
+  return (irAlEditor = true) => {
     currentDeck = f.cards; deckGame = f.game; editingDeckBase = f.base; currentFormat = f.formato;
-    editingDeckId = allDecks.some(d => d.id === f.id) ? f.id : null;
+    const ahora = allDecks.find(d => d.id === f.id);
+    editingDeckId = ahora ? f.id : null;
+    if (ahora && f.guardado && sameDeck(f.guardado, ahora)) editingDeckBase = ahora.syncedAt;   // se sincronizó entretanto, sin cambios
     document.getElementById("deck-name-input").value = f.nombre;
     document.getElementById("deck-format-selector").value = f.formato;
     if (juegoActual !== f.juego) setGame(f.juego);
-    showDeckTab("editor");
+    if (irAlEditor) showDeckTab("editor");
     renderDeckList();
     renderDeckStats();
   };
 }
 
-function newDeck() {
-  const deshacer = currentDeck.length ? fotoDelEditor() : null;
+function vaciarEditor() {
   currentDeck = [];
   deckGame = null;
   editingDeckId = null;
   editingDeckBase = null;
   document.getElementById("deck-name-input").value = "";
+}
+
+function newDeck() {
+  const deshacer = currentDeck.length ? fotoDelEditor() : null;
+  vaciarEditor();
   renderDeckList();
   renderDeckStats();
   if (deshacer) showDeckToast("Mazo nuevo. El anterior se ha quitado del editor", "warn", deshacer);

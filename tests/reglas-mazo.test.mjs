@@ -60,8 +60,9 @@ test("Scryfall: se leen legalidad, identidad, copias y comandante", async () => 
 
 test("un mazo no mezcla juegos aunque se cambie de juego al buscar", async () => {
   const r = await cargarApp().run(`addCardToDeck(p, "pokemon"); setGame("magic"); addCardToDeck(m, "magic");
-    const antes = [juegoDelMazo(), currentDeck.length]; saveDeck(); newDeck(); addCardToDeck(m, "magic"); return [...antes, allDecks[0].juego, juegoDelMazo()]`, { p: pk("Pikachu"), m: isla });
-  assert.deepEqual(r, ["pokemon", 1, "pokemon", "magic"]);
+    const magic = [juegoDelMazo(), currentDeck.length]; saveDeck(); setDeckGame("pokemon"); const pokemon = [juegoDelMazo(), currentDeck.length, editingDeckId];
+    saveDeck(); setDeckGame("magic"); return { magic, pokemon, guardados: allDecks.map(d => [d.juego, d.total]), abierto: editingDeckId === allDecks[0].id }`, { p: pk("Pikachu"), m: isla });
+  assert.deepEqual(r, { magic: ["magic", 1], pokemon: ["pokemon", 1, null], guardados: [["magic", 1], ["pokemon", 1]], abierto: true });
 });
 
 test("un mazo con precios en dólares no vale 0 €", async () => {

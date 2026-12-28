@@ -59,8 +59,16 @@ function pintarRangoHome() {
     : `<p class="mcl-footer-text">Aún no hay suficientes días guardados para la gráfica.</p>`;
 }
 
+/** Listado vacío porque las cartas son del otro juego: lo dice y lleva a ellas. */
+function sinCartasHtml() {
+  const otro = juegoActual === "magic" ? "pokemon" : "magic";
+  return `<p class="sin-cartas">Aún no tienes cartas de ${GAME_NAMES[juegoActual]}.</p>
+    ${collection.some(e => e.card.tipo === otro) ? `<button type="button" class="link-btn sin-cartas" onclick="elegirJuego('${otro}')">Ver las de ${GAME_NAMES[otro]}</button>` : ""}`;
+}
+
 function recentCardsHtml() {
-  const recent = [...collection].slice(-3).reverse();
+  const recent = collection.filter(e => e.card.tipo === juegoActual).slice(-3).reverse();
+  if (!recent.length) return `<div class="hpc-empty-state">${sinCartasHtml()}</div>`;
   return recent.map(e => `
     <div class="recent-card-row" role="button" tabindex="0" onclick="abrirCartaGuardada('${encKey(e.key)}')">
       <img src="${esc(e.card.imagenThumb || '')}" alt="${esc(e.card.nombre)}" class="rc-thumb" loading="lazy">
@@ -77,14 +85,14 @@ function recentCardsHtml() {
 }
 
 function activeDeckHtml() {
-  const hasDeck = allDecks.length > 0;
+  const idx = allDecks.findIndex(d => d.juego === juegoActual), hasDeck = idx > -1;
   if (!hasDeck) {
     return `<div class="hpc-empty-state">
-      <p class="hpc-empty-title">Aún no tienes mazos</p>
+      <p class="hpc-empty-title">Aún no tienes mazos de ${GAME_NAMES[juegoActual]}</p>
       <p class="hpc-empty-desc">Crea uno y verás aquí su valor y lo que le falta.</p>
       <button class="btn-primary-sm" onclick="irANuevoMazo()">Crear nuevo mazo</button></div>`;
   }
-  const d = allDecks[0];
+  const d = allDecks[idx];
   const cards = d.cards || [];
   const img0 = cards[0]?.card.imagenThumb || "";
   const img1 = cards[1]?.card.imagenThumb || img0;
@@ -122,8 +130,8 @@ function activeDeckHtml() {
             <span class="adw-val">${esc(deckVal)}</span>
           </div>
         </div>
-        <button class="adw-cta-btn" onclick="${hasDeck ? 'abrirMazo(0)' : 'irANuevoMazo()'}">
-          ${hasDeck ? "Ver mazo completo" : "Crear nuevo mazo"}
+        <button class="adw-cta-btn" onclick="abrirMazo(${idx})">
+          Ver mazo completo
         </button>
       </div>
     </div>`;
@@ -159,7 +167,7 @@ function mazoActivoHtml() {
       <div class="home-panel-card">
         <div class="hpc-header">
           <h3 class="hpc-title">Mazo activo</h3>
-          <span class="badge-pill-subtle">${allDecks.length ? (allDecks[0].juego === "magic" ? "Magic" : "Pokémon") : "Estándar"}</span>
+          <span class="badge-pill-subtle">${GAME_NAMES[juegoActual]}</span>
         </div>
         ${activeDeckHtml()}
       </div>`;
@@ -169,7 +177,7 @@ function alertasPanelHtml() {
   return `
       <div class="home-panel-card movers-panel">
         <div class="hpc-header">
-          <h3 class="hpc-title">Suben y bajan <small>7 días</small></h3>
+          <h3 class="hpc-title">Suben y bajan <small>${GAME_NAMES[juegoActual]} · 7 días</small></h3>
         </div>
         ${alertsHtml()}
       </div>`;
@@ -189,6 +197,7 @@ async function renderHome() {
 
   const total = collection.reduce((s, e) => s + e.qty, 0);
   const value = sumValue(collection);
+  const delJuego = collection.filter(e => e.card.tipo === juegoActual);
   const pkmCount = collection.filter(e => e.card.tipo === "pokemon").reduce((s, e) => s + e.qty, 0);
   const mtgCount = collection.filter(e => e.card.tipo === "magic").reduce((s, e) => s + e.qty, 0);
   const holoCount = collection.filter(e => e.card.selectedVariant === "holo" || e.card.selectedVariant === "reverse").reduce((s, e) => s + e.qty, 0);
@@ -230,6 +239,7 @@ async function renderHome() {
         </div>
         <div class="mcd-value" id="home-total-value">${displayTotalValue}</div>
         <div class="mcd-meta" id="home-meta-info">${plural(displayCardCount, "carta")} · ${plural(collection.length, "única")}${nota ? " · " + esc(nota) : ""}</div>
+        <div class="mcd-juego">${GAME_NAMES[juegoActual]} <strong>${esc(formatValue(sumValue(delJuego)))}</strong> · ${plural(delJuego.reduce((s, e) => s + e.qty, 0), "carta")}</div>
         <div class="mcl-spark" id="home-spark"></div>
         <button class="mcd-action-bar" onclick="irAEscanear()">
           <span>Escanear</span>
@@ -275,7 +285,7 @@ ${alertasPanelHtml()}
       <!-- Últimas Cartas Añadidas -->
       <div class="home-panel-card">
         <div class="hpc-header">
-          <h3 class="hpc-title">Últimas cartas añadidas</h3>
+          <h3 class="hpc-title">Últimas cartas de ${GAME_NAMES[juegoActual]}</h3>
           <button class="hpc-link-btn" onclick="switchTab('collection')">Ver todas</button>
         </div>
         <div class="recent-cards-list">

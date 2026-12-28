@@ -18,6 +18,7 @@ function updateAppTheme() {
 }
 
 function setGame(juego) {
+  const cambia = juego !== juegoActual;
   juegoActual = juego;
   updateAppTheme();
   try { localStorage.setItem("snaptcg_game", juego); } catch { /* opcional */ }
@@ -38,12 +39,25 @@ function setGame(juego) {
   cancelarBusqueda();
   rawSearchResults = [];
   resetUI();
+
+  if (!cambia) return;
+  // Todos los listados son del juego elegido
+  actualizarVistaHistorial();
+  renderHome();
+  if (collectionFilter.game === "elegido") renderCollection();
 }
 
-/** Selector de la cabecera, el único: en Mazos cambia también el juego del mazo abierto. */
+/** Selector de la cabecera, el único: cambia el juego de todos los listados y del editor de mazos. */
 function elegirJuego(juego) {
-  if (document.getElementById("tab-deck").classList.contains("active")) setDeckGame(juego);
-  else setGame(juego);
+  const todos = collectionFilter.game !== "elegido";
+  collectionFilter.game = "elegido";
+  if (juego === juegoActual) { if (todos) renderCollection(); return; }
+  // Con una búsqueda a la vista, se repite en el otro juego
+  const texto = document.getElementById("search-input").value.trim();
+  const repetir = texto && !escanerAbierto() && document.getElementById("tab-scanner").classList.contains("active")
+    && document.getElementById("placeholder").style.display === "none";
+  setDeckGame(juego);
+  if (repetir) ejecutarBusqueda();
 }
 
 // ─────────────────────────────────────────────
@@ -63,8 +77,8 @@ function switchTab(tab) {
 
   if (tab === "home") renderHome();
   if (tab === "deck") {
-    if (juegoDelMazo() !== juegoActual) setGame(juegoDelMazo());   // el editor se ve con el juego del mazo abierto
-    syncFormatSelector(); renderDeckStats(); renderDeckList();
+    abrirEditorDe(juegoActual);
+    syncFormatSelector(); renderDeckStats(); renderDeckList(); renderDeckLibrary();
   }
   if (tab === "collection") renderCollection();
 
@@ -721,12 +735,16 @@ function añadirAHistorial(carta) {
   return true;
 }
 
+/** Las cartas escaneadas del juego elegido. */
+const sesionVisible = () => sesionCartas.filter(c => c.tipo === juegoActual);
+
 function actualizarVistaHistorial() {
   const contenedor = document.getElementById("session-history-container");
   const lista = document.getElementById("history-list");
   const totalBadge = document.getElementById("total-value-badge");
 
-  if (sesionCartas.length === 0) { 
+  const cartas = sesionVisible();
+  if (cartas.length === 0) { 
     contenedor.style.display = "none"; 
     return; 
   }
@@ -734,7 +752,7 @@ function actualizarVistaHistorial() {
   contenedor.style.display = "block";
   lista.innerHTML = "";
 
-  const recientes = [...sesionCartas].reverse().slice(0, 10);
+  const recientes = [...cartas].reverse().slice(0, 10);
   recientes.forEach(c => {
     
     const item = document.createElement("div");
@@ -752,12 +770,13 @@ function actualizarVistaHistorial() {
     lista.appendChild(item);
   });
   
-  totalBadge.textContent = formatValue(sumValue(sesionCartas.map(card => ({ card, qty: 1 }))));
+  totalBadge.textContent = formatValue(sumValue(cartas.map(card => ({ card, qty: 1 }))));
 }
 
 function exportarLista() {
-  if (sesionCartas.length === 0) return;
-  const txt = sesionCartas.map(c => `${c.nombre} (${c.set}) — ${formatMoney(getCardActivePrice(c), c.moneda) || "sin precio"}`).join("\n");
+  const cartas = sesionVisible();
+  if (cartas.length === 0) return;
+  const txt = cartas.map(c => `${c.nombre} (${c.set}) — ${formatMoney(getCardActivePrice(c), c.moneda) || "sin precio"}`).join("\n");
   const ok = () => showDeckToast("Lista copiada al portapapeles", "success");
   if (navigator.clipboard?.writeText) navigator.clipboard.writeText(txt).then(ok, () => showDeckToast("No se pudo copiar la lista", "warn"));
   else showDeckToast("Tu navegador no permite copiar", "warn");

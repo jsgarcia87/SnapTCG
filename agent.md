@@ -7,7 +7,7 @@ Este documento sirve como manual de referencia técnico, arquitectónico y opera
 ## 1. Visión General del Proyecto
 
 - **Nombre del Producto:** Kard Lume (repositorio SnapTCG)
-- **Versión Actual:** 3.22.0
+- **Versión Actual:** 3.23.0
 - **Autor / Estudio:** Sangar Studio
 - **Propósito:** Herramienta web móvil y de escritorio (multi-dispositivo) de alto rendimiento para jugadores y coleccionistas de Trading Card Games (TCG). Permite escanear cartas físicas mediante la cámara con OCR continuo multilingüe (Chino Simplificado y Tradicional, Japonés, Coreano, Español, Inglés), consultar precios de mercado desde APIs públicas (los de la colección se actualizan una vez al día), gestionar colecciones con estética inspirada en el diseño oficial de Figma (Kard Lume Pro) y Collectr, y construir mazos competitivos con validación estricta de reglas de formato (Pokémon Standard, Magic Standard y Commander).
 - **Filosofía Técnica:** **Vanilla Web Stack puro (Zero-Build)**. Sin compiladores, sin bundlers pesados, sin TypeScript o frameworks SPA como React/Vue. Todo se ejecuta directamente en el navegador con HTML5 semántico, CSS3 moderno con variables y JavaScript modular (ES6+).
@@ -201,7 +201,8 @@ SnapTCG/
      - `setCardCondition(cond)`: establece la condición activa (`NM`, `LP`, `MP`, `HP`).
    - `setGame(juego)` y `updateAppTheme()`: Alterna tema visual modificando variables CSS (`--accent-color`, `--accent-rgb`, clases de `body` `.mode-pokemon` o `.mode-magic`).
    - `switchTab(tab)`: Controla la navegación (`'home'`, `'scanner'` = Buscar, `'deck'`, `'collection'`), actualiza `aria-current` y el hash (`#buscar`, `#mazos`, `#coleccion`; `#inicio` o vacío = Inicio). `initCloud()` se llama en `DOMContentLoaded`.
-   - `setGame(juego)`: sincroniza selectores de juego en Buscar y en el editor de mazos; recuerda el juego en `localStorage` (`snaptcg_game`).
+   - `elegirJuego(juego)`: selector de la cabecera. Cambia el juego de todos los listados: Inicio, resultados, escaneadas, Colección (`collectionFilter.game === "elegido"`) y Mis mazos. `setGame(juego)` es la parte interna y lo recuerda en `localStorage` (`snaptcg_game`).
+   - `abrirEditorDe(juego)` (deckbuilder.js): cada juego tiene su mazo abierto. Al cambiar, el del otro juego se aparta sin perder cambios y vuelve al volver.
    - `abrirDetalle(carta, registrar)`: abre el modal (hoja inferior en móvil, diálogo de dos columnas en ≥ 900 px); inicializa variantes, idioma, condición, chips, estadísticas mín/med/máx y gráfica.
    - `renderizarLista(resultados)`: Pinta tarjetas coleccionables en cuadrícula (aspect-ratio 63/88) con badges de acabado, idioma, brillo holo (`.card-holo-sheen`) y estado de posesión en mazo (`possession-badge`).
    - `ejecutarBusqueda()`: Punto de entrada principal de búsqueda (manual o desde OCR) pasando el filtro de idioma activo a `buscarCartas`.
