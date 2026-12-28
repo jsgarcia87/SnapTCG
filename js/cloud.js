@@ -72,9 +72,12 @@ async function initCloud() {
   if (location.hash.includes("access_token")) switchTab("collection");
 }
 
+let coleccionLista = false;   // hasta que carga no se sabe si está vacía
+
 async function onAuthChanged() {
   if (sbSession && cloudReady()) await cloudSyncDecks();
   await loadCollection();
+  coleccionLista = true;
   if (typeof loadWatchlist === "function") await loadWatchlist();
   renderCollection();
   updateCollectionButton();
@@ -545,6 +548,11 @@ function setCollectionFilter(key, value) {
   renderCollection();
 }
 
+function importarCsvHtml(clase) {
+  return `<button class="${clase}" id="btn-import-csv" onclick="document.getElementById('csv-file').click()">Importar CSV</button>
+      <input type="file" id="csv-file" accept=".csv,text/csv" style="display:none" onchange="importCollectionCsv(this.files[0]); this.value=''">`;
+}
+
 function renderCollection() {
   const root = document.getElementById("collection-body");
   if (!root) return;
@@ -559,6 +567,12 @@ function renderCollection() {
       ? `<button class="dab-btn" onclick="cloudLogout()">Cerrar sesión</button>`
       : `<div class="col-login"><input type="email" id="collection-email" class="deck-name-input" placeholder="Tu email (solo el dueño)">
          <button class="dab-btn primary" onclick="cloudLogin()">Entrar</button></div>`;
+  }
+
+  if (!collection.length) {
+    root.innerHTML = `${cloudConfigured() ? `<div class="col-mode">${esc(mode)}</div>` : ""}${auth}${bienvenidaHtml()}
+      ${editable && coleccionLista ? `<div class="bienvenida-csv">¿Tienes una copia en CSV? ${importarCsvHtml("link-btn")}</div>` : ""}`;
+    return;
   }
 
   const total = collection.reduce((s, e) => s + e.qty, 0);
@@ -601,48 +615,34 @@ function renderCollection() {
     list.sort((a, b) => b.qty - a.qty);
   }
 
-  const gamePills = [["all", "Todas"], ["pokemon", "Pokémon"], ["magic", "Magic"]]
-    .map(([k, l]) => `<button class="filter-pill ${collectionFilter.game === k ? "active" : ""}" onclick="setCollectionFilter('game','${k}')">${l}</button>`).join("");
+  const opciones = (key, lista) => lista.map(([v, l]) => `<option value="${v}" ${collectionFilter[key] === v ? "selected" : ""}>${esc(l)}</option>`).join("");
+  const filtro = (key, nombre, lista) => `<label class="filtro">${nombre}<select onchange="setCollectionFilter('${key}', this.value)">${opciones(key, lista)}</select></label>`;
+  // Solo los idiomas que hay en la colección, con el chino en una sola opción
+  const base = l => (l || "en").toLowerCase().replace(/^zh.*/, "zh");
+  const idiomas = [...new Set(collection.map(e => base(e.card.lang)).concat(collectionFilter.lang === "all" ? [] : collectionFilter.lang))]
+    .map(l => [l, formatLanguageName(l)]).sort((a, b) => a[1].localeCompare(b[1]));
 
-  const finishPills = [["all", "Todos"], ["holo", "Holofoil"], ["normal", "Normal"], ["reverse", "Reverse"]]
-    .map(([k, l]) => `<button class="filter-pill ${collectionFilter.finish === k ? "active" : ""}" onclick="setCollectionFilter('finish','${k}')">${l}</button>`).join("");
-
-  const langPills = [
-    ["all", "Todos"],
-    ["en", "EN"],
-    ["es", "ES"],
-    ["ja", "JA"],
-    ["zh", "ZH (Chino)"],
-    ["zh-cn", "ZH-CN"],
-    ["zh-tw", "ZH-TW"],
-    ["ko", "KO"],
-    ["fr", "FR"],
-    ["de", "DE"],
-    ["it", "IT"]
-  ].map(([k, l]) => `<button class="filter-pill ${collectionFilter.lang === k ? "active" : ""}" onclick="setCollectionFilter('lang','${k}')">${l}</button>`).join("");
-
-  const analisis = collectionTab === "analysis" && collection.length > 0;
+  const analisis = collectionTab === "analysis";
   const filtrosActivos = ["game", "finish", "lang"].filter(k => collectionFilter[k] !== "all").length;
 
   root.innerHTML = `
     ${cloudConfigured() ? `<div class="col-mode">${esc(mode)}</div>` : "" /* en modo demo ya lo dice la cabecera */}
     ${auth}
     
-    <!-- Hero Portfolio Card estilo Collectr -->
     <div class="portfolio-hero-card">
       <div class="phc-header">
-        <span class="eyebrow">Mi Portfolio</span>
+        <span class="eyebrow">Valor de tu colección</span>
         <h2 class="phc-total">${esc(formatValue(value))}</h2>
         ${pnl.conCoste > 0
           ? `<p class="phc-pl ${pnl.ganancia >= 0 ? "pl-up" : "pl-down"}">Invertido ${esc(formatMoney(pnl.invertido, "eur"))} · ${pnl.ganancia >= 0 ? "Ganancia" : "Pérdida"} ${esc(formatPnL(pnl.ganancia, pnl.pct))}${pnl.sinCoste ? ` · ${pnl.sinCoste} sin precio de compra` : ""}</p>`
           : `<p class="phc-pl pl-none">Añade el precio de compra en la ficha de cada carta para ver tu ganancia o pérdida.</p>`}
-        ${value.missing ? `<p class="phc-pl pl-none">${value.missing} carta(s) sin precio no están incluidas en el total.</p>` : ""}
+        ${value.missing ? `<p class="phc-pl pl-none">${value.missing === 1 ? "1 carta sin precio no está incluida" : `${value.missing} cartas sin precio no están incluidas`} en el total.</p>` : ""}
         ${collection.length ? `<p class="phc-fecha ${viejo ? "stale" : ""}">Precios${masAntiguo ? ` de ${timeAgo(masAntiguo)}` : " sin fecha"}${fxNote(value) ? " · " + esc(fxNote(value)) : ""}</p>` : ""}
       </div>
       <div class="phc-stats-grid">
         <div class="phc-stat"><span class="phc-num">${total}</span><span class="phc-lbl">Cartas</span></div>
         <div class="phc-stat"><span class="phc-num">${collection.length}</span><span class="phc-lbl">Únicas</span></div>
-        <div class="phc-stat"><span class="phc-num">${holosCount}</span><span class="phc-lbl">Holos / Foils</span></div>
+        <div class="phc-stat"><span class="phc-num">${holosCount}</span><span class="phc-lbl">Holo o reverse</span></div>
         <div class="phc-stat"><span class="phc-num">${langsCount}</span><span class="phc-lbl">Idiomas</span></div>
       </div>
     </div>
@@ -653,7 +653,7 @@ function renderCollection() {
     </div>` : ""}
 
     ${analisis ? `
-    <div class="an-card"><h3>Evolución del Portfolio</h3><div id="value-chart" class="value-chart"><div class="an-muted">Cargando histórico…</div></div></div>
+    <div class="an-card"><h3>Evolución del valor</h3><div id="value-chart" class="value-chart"><div class="an-muted">Cargando histórico…</div></div></div>
     <div class="an-card"><h3>Dónde está tu valor</h3>${analysisHtml()}</div>` : `
     <div class="col-bar">
       <div class="search-bar">
@@ -664,42 +664,21 @@ function renderCollection() {
       <button class="dab-btn" id="col-btn-opciones" aria-expanded="${collectionPanel === "opciones"}" aria-controls="col-panel-opciones" onclick="toggleCollectionPanel('opciones')">Opciones</button>
     </div>
 
-    <div class="collectr-filter-bar" id="col-panel-filtros" ${collectionPanel === "filtros" ? "" : "hidden"}>
-      <div class="filter-group">
-        <span class="filter-group-label">Juego:</span>
-        ${gamePills}
-      </div>
-      <div class="filter-divider"></div>
-      <div class="filter-group">
-        <span class="filter-group-label">Estilo:</span>
-        ${finishPills}
-      </div>
-      <div class="filter-divider"></div>
-      <div class="filter-group">
-        <span class="filter-group-label">Idioma:</span>
-        ${langPills}
-      </div>
-      <div class="filter-divider"></div>
-      <div class="filter-group">
-        <span class="filter-group-label">Orden:</span>
-        <select class="filter-select" onchange="setCollectionFilter('sort', this.value)">
-          <option value="value-desc" ${collectionFilter.sort === "value-desc" ? "selected" : ""}>Mayor valor</option>
-          <option value="value-asc" ${collectionFilter.sort === "value-asc" ? "selected" : ""}>Menor valor</option>
-          <option value="name-asc" ${collectionFilter.sort === "name-asc" ? "selected" : ""}>Nombre (A-Z)</option>
-          <option value="qty-desc" ${collectionFilter.sort === "qty-desc" ? "selected" : ""}>Mayor cantidad</option>
-        </select>
-      </div>
+    <div class="filtros" id="col-panel-filtros" ${collectionPanel === "filtros" ? "" : "hidden"}>
+      ${filtro("game", "Juego", [["all", "Todos"], ["pokemon", "Pokémon"], ["magic", "Magic"]])}
+      ${filtro("finish", "Acabado", [["all", "Todos"], ["normal", "Normal"], ["holo", "Holo"], ["reverse", "Reverse"]])}
+      ${filtro("lang", "Idioma", [["all", "Todos"], ...idiomas])}
+      ${filtro("sort", "Ordenar", [["value-desc", "Más valor"], ["value-asc", "Menos valor"], ["name-asc", "Nombre"], ["qty-desc", "Más copias"]])}
     </div>
 
     <div class="col-tools" id="col-panel-opciones" ${collectionPanel === "opciones" ? "" : "hidden"}>
-      ${editable && collection.length ? `<button class="dab-btn" id="btn-refresh-collection" onclick="refreshCollectionPrices()">${HEROICONS.arrowPath} Actualizar precios</button>` : ""}
+      ${editable ? `<button class="dab-btn" id="btn-refresh-collection" onclick="refreshCollectionPrices()">${HEROICONS.arrowPath} Actualizar precios</button>` : ""}
       <button class="dab-btn" onclick="copyCollectionLink()">${HEROICONS.link} Compartir enlace público</button>
       <button class="dab-btn" onclick="exportCollectionCsv()">Exportar CSV</button>
-      ${editable ? `<button class="dab-btn" id="btn-import-csv" onclick="document.getElementById('csv-file').click()">Importar CSV</button>
-      <input type="file" id="csv-file" accept=".csv,text/csv" style="display:none" onchange="importCollectionCsv(this.files[0]); this.value=''">` : ""}
+      ${editable ? importarCsvHtml("dab-btn") : ""}
     </div>
 
-    ${list.length === 0 ? `<div class="an-empty">${collection.length ? "No hay cartas que coincidan con los filtros aplicados." : (editable ? "Aún no tienes cartas en tu colección. Búscalas o escanéalas y pulsa «Añadir a colección»." : "Esta colección está vacía.")}</div>` : ""}
+    ${list.length === 0 ? `<div class="an-empty">No hay cartas que coincidan con los filtros.</div>` : ""}
 
     <div class="results-grid" style="display:grid">
       ${list.map(e => {
@@ -715,13 +694,12 @@ function renderCollection() {
         if (isHolo) {
           finishBadge = `<span class="badge-finish holo">Holo</span>`;
         } else if (isReverse) {
-          finishBadge = `<span class="badge-finish reverse">Rev Holo</span>`;
+          finishBadge = `<span class="badge-finish reverse">Reverse</span>`;
         } else if (variant === "firstEdition") {
-          finishBadge = `<span class="badge-finish first-ed">1st Ed</span>`;
+          finishBadge = `<span class="badge-finish first-ed">1ª ed.</span>`;
         }
 
-        return `<article class="card-item ${isHolo ? 'is-holo-card' : ''}" tabindex="0" role="button" aria-label="Ver ${esc(c.nombre)}"
-          onclick="abrirCartaGuardada('${encKey(e.key)}')">
+        return `<article class="card-item ${isHolo ? 'is-holo-card' : ''}">
           <div class="card-artwork-wrapper">
             <div class="possession-badge">x${e.qty}</div>
             <div class="card-badges-overlay">
@@ -729,17 +707,17 @@ function renderCollection() {
               ${finishBadge}
               <span class="badge-condition">${esc(cond)}</span>
             </div>
-            <img src="${esc(c.imagenThumb || c.imagen || "")}" alt="${esc(c.nombre)}" class="card-thumb" loading="lazy">
+            <img src="${esc(c.imagenThumb || c.imagen || "")}" alt="" class="card-thumb" loading="lazy">
             ${isHolo ? '<div class="card-holo-sheen" aria-hidden="true"></div>' : ''}
           </div>
           <div class="card-info">
-            <h3 class="card-name">${esc(c.nombre)}</h3>
+            <h3 class="card-name"><button class="card-open" onclick="abrirCartaGuardada('${encKey(e.key)}')">${esc(c.nombre)}</button></h3>
             <p class="card-meta">${esc(c.set || "Desconocido")}${c.localId ? ' · #' + esc(c.localId) : ''}</p>
             <p class="card-price">${precioHtml(c)}</p>
             ${(() => { const pl = pnlOf(c, e.qty); return pl ? `<p class="card-pl ${pl.ganancia >= 0 ? "pl-up" : "pl-down"}">${esc(formatPnL(pl.ganancia, pl.pct))}</p>` : ""; })()}
-            ${editable ? `<div class="dcr-controls" style="margin-top:4px;">
-              <button class="dcr-btn remove" aria-label="Quitar una copia" onclick="event.stopPropagation(); collectionRemove('${encKey(e.key)}')">${HEROICONS.minus}</button>
-              <button class="dcr-btn" aria-label="Añadir una copia" onclick="event.stopPropagation(); collectionAdd(collection.find(x=>x.key===decodeURIComponent('${encKey(e.key)}')).card)">${HEROICONS.plus}</button>
+            ${editable ? `<div class="dcr-controls">
+              <button class="dcr-btn remove" aria-label="Quitar una copia de ${esc(c.nombre)}" onclick="collectionRemove('${encKey(e.key)}')">${HEROICONS.minus}</button>
+              <button class="dcr-btn" aria-label="Añadir una copia de ${esc(c.nombre)}" onclick="collectionAdd(collection.find(x=>x.key===decodeURIComponent('${encKey(e.key)}')).card)">${HEROICONS.plus}</button>
             </div>` : ""}
           </div>
         </article>`;

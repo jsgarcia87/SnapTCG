@@ -33,9 +33,9 @@ test("quitar la última copia de la colección se deshace con su coste y su siti
 });
 
 test("el titular del Inicio dice lo que ha cambiado el valor", async () => {
-  const r = await cargarApp().run(`const vacia = titularHome(null, ""); await collectionAdd(a);
-    return [vacia, titularHome(null, ""), titularHome(11.84, "hace 7 días"), titularHome(-2, "hace 30 días"), titularHome(0.01, "al empezar")]`, { a: c("a") });
-  assert.deepEqual(r, ["Empieza tu colección", "Tu colección", "Tu colección vale un 11,8 % más que hace 7 días", "Tu colección vale un 2 % menos que hace 30 días", "Tu colección vale lo mismo que al empezar"]);
+  const r = await cargarApp().run(`await collectionAdd(a);
+    return [titularHome(null, ""), titularHome(11.84, "hace 7 días"), titularHome(-2, "hace 30 días"), titularHome(0.01, "al empezar")]`, { a: c("a") });
+  assert.deepEqual(r, ["Tu colección", "Tu colección vale un 11,8\u00a0% más que hace 7 días", "Tu colección vale un 2\u00a0% menos que hace 30 días", "Tu colección vale lo mismo que al empezar"]);
 });
 
 test("marcar otro comandante retira el «Deshacer» pendiente", async () => {

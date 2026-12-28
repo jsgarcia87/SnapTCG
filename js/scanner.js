@@ -97,7 +97,7 @@ async function initOcrWorker(forceLang = null) {
       logger: (m) => {
         if (m.status === 'loading language traineddata' && typeof m.progress === 'number') {
           const pct = Math.round(m.progress * 100);
-          setScannerStatus(`DESCARGANDO MODELO (${pct}%)...`, "processing");
+          setScannerStatus(`DESCARGANDO MODELO (${pct} %)...`, "processing");
         }
       }
     });
@@ -1164,13 +1164,13 @@ function setScannerStatus(msg, state) {
   }
 
   if (state === 'success') {
-    statusEl.style.color = 'var(--primary)';
+    statusEl.style.color = 'var(--accent-color)';
   } else if (state === 'motion') {
-    statusEl.style.color = '#f57733';
+    statusEl.style.color = 'var(--warn)';
   } else if (state === 'processing') {
-    statusEl.style.color = '#ff9821';
+    statusEl.style.color = 'var(--warn)';
   } else {
-    statusEl.style.color = 'var(--primary)';
+    statusEl.style.color = 'var(--accent-color)';
   }
 }
 
@@ -1219,25 +1219,9 @@ function triggerHaptic() {
 function showScannerToast(msg, type = 'info') {
   const toast = document.createElement('div');
   toast.setAttribute('role', 'status');
-  const bg = type === 'error' ? 'var(--destructive)' : (type === 'success' ? 'var(--primary)' : 'var(--secondary)');
-  const color = type === 'success' ? '#000' : 'var(--foreground)';
-
-  toast.style.cssText = `
-    position: fixed;
-    top: 20px;
-    left: 50%;
-    transform: translateX(-50%);
-    background: ${bg};
-    color: ${color};
-    padding: 10px 20px;
-    border-radius: var(--radius);
-    border: 1px solid var(--border);
-    font-weight: 700;
-    font-size: 13px;
-    z-index: 2000;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.4);
-    animation: toastIn 0.25s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-  `;
+  toast.className = 'app-toast';
+  toast.style.background = type === 'error' ? 'var(--down)' : type === 'success' ? 'var(--accent-color)' : 'var(--surface-dark)';
+  if (type !== 'success') toast.style.color = 'var(--on-dark)';
   toast.textContent = msg;
   document.body.appendChild(toast);
 

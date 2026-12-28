@@ -6,7 +6,7 @@
  */
 
 const CHART_H = 160;
-const CHART_LETRA = 6.6;   // ancho medio de un carácter a 11 px
+const CHART_LETRA = 7.2;   // ancho medio de un carácter a 12 px
 
 function shortDate(day) {
   const d = new Date(day + "T00:00:00Z");
@@ -37,7 +37,7 @@ function lineChart(points, { moneda = "eur", label = "Evolución", width = 0 } =
   const last = points[points.length - 1], first = points[0];
   const delta = first.v > 0 ? ((last.v - first.v) / first.v) * 100 : null;
   const aria = `${label}: de ${formatMoney(first.v, moneda)} (${shortDate(first.day)}) a ${formatMoney(last.v, moneda)} (${shortDate(last.day)})` +
-    (delta != null ? `, ${delta >= 0 ? "+" : ""}${delta.toFixed(0)}%` : "");
+    (delta != null ? `, ${formatPct(delta, { dec: 0, signo: true })}` : "");
 
   const dots = points.length <= 120 ? points.map(p =>
     `<circle class="chart-hit" cx="${x(p).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="7"><title>${esc(shortDate(p.day))}: ${esc(formatMoney(p.v, moneda))}</title></circle>`).join("") : "";

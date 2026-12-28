@@ -9,8 +9,6 @@ const POKEMON_API_KEY = ""; // Opcional
 
 const TCGDEX = "https://api.tcgdex.net/v2";
 const TCGDEX_LIMIT = 60;
-const STAGES = { Basic: "Basic", Stage1: "Stage 1", Stage2: "Stage 2" };
-const TRAINERS = { Supporter: "Supporter", Item: "Item", Stadium: "Stadium", Tool: "Pokémon Tool" };
 const NO_IMAGE = "data:image/svg+xml," + encodeURIComponent(
   '<svg xmlns="http://www.w3.org/2000/svg" width="245" height="342" viewBox="0 0 245 342"><rect width="245" height="342" rx="14" fill="#1a1e2a"/>' +
   '<text x="122" y="176" text-anchor="middle" font-family="sans-serif" font-size="16" fill="#6b7280">Sin imagen</text></svg>');
@@ -127,13 +125,32 @@ function matchCardLang(cardLang, filterLang) {
   return c === f;
 }
 
+/* TCGdex traduce el tipo de carta («Entrenador», «Dresseur», «Fase 1»…): dentro de la app se usa siempre el nombre en inglés */
+const CLASES_POKEMON = [["Pokémon", /^pok/], ["Trainer", /^(trainer|entrenador|dresseur|allenatore|treinador)/], ["Energy", /^energ/]];
+const SUBTIPOS_POKEMON = [
+  ["Basic", /^(basic|basico|basis|base|de base|normal|baby|bebe)$/],
+  ["Stage 1", /^(stage|fase|rang|niveau|livello|estagio) ?1$/],
+  ["Stage 2", /^(stage|fase|rang|niveau|livello|estagio) ?2$/],
+  ["Supporter", /^(supporter|partidario|unterstutzerkarte|aiuto|apoiador)$/],
+  ["Item", /^(item|objeto|objet|itemkarte|strumento)$/],
+  ["Stadium", /^(stadium|estadio|stadionkarte|stade|stadio)$/],
+  ["Pokémon Tool", /^(tool|pokemon tool|herramienta|pokemon-ausrustung|outil|oggetto|ferramenta)$/]
+];
+const traducirTipo = (tabla, t) => (tabla.find(([, re]) => re.test(sinAcentos(t).trim())) || [t || ""])[0];
+/** "Pokémon", "Trainer", "Energy" o "" si no se sabe. Vale también para cartas guardadas con el tipo traducido. */
+const clasePokemon = (card) => traducirTipo(CLASES_POKEMON, card.supertype);
+const subtiposPokemon = (card) => (card.subtypes || []).map(t => traducirTipo(SUBTIPOS_POKEMON, t));
+/** Tipo y subtipos de una ficha de TCGdex en cualquier idioma. */
+const tipoTcgdex = (c) => ({
+  supertype: traducirTipo(CLASES_POKEMON, c.category),
+  subtypes: [c.stage, c.trainerType, c.energyType].filter(Boolean).map(t => traducirTipo(SUBTIPOS_POKEMON, t))
+});
+/** Lo mismo, en español para enseñarlo. */
+const TIPO_ES = { Trainer: "Entrenador", Energy: "Energía", Basic: "Básico", "Stage 1": "Fase 1", "Stage 2": "Fase 2", Supporter: "Partidario",
+  Item: "Objeto", Stadium: "Estadio", "Pokémon Tool": "Herramienta", Special: "Especial" };
+
 /** Carta de TCGdex (lista GraphQL, ficha REST o instancia de SDK) → CardResult sin precio. */
 function tcgdexToCard(c, lang = "en") {
-  const subtypes = [];
-  if (c.stage && STAGES[c.stage]) subtypes.push(STAGES[c.stage]);
-  if (c.trainerType && TRAINERS[c.trainerType]) subtypes.push(TRAINERS[c.trainerType]);
-  if (c.energyType) subtypes.push(c.energyType === "Normal" ? "Basic" : c.energyType);
-
   const variants = c.variants || { normal: true };
   const selectedVariant = variants.normal ? "normal" : (variants.holo ? "holo" : (variants.reverse ? "reverse" : "normal"));
 
@@ -154,8 +171,7 @@ function tcgdexToCard(c, lang = "en") {
     moneda:      "eur",
     tipo:        "pokemon",
     lang:        lang,
-    supertype:   c.category === "Pokemon" ? "Pokémon" : (c.category || ""),
-    subtypes,
+    ...tipoTcgdex(c),
     rarity:      c.rarity ?? "",
     variants,
     selectedVariant,

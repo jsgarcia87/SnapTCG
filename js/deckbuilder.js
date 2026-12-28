@@ -7,10 +7,10 @@
 
 const DECK_RULES = {
   pokemon: {
-    standard: { min: 60, max: 60, maxCopies: 4, label: "Pokémon Standard", icon: HEROICONS.bolt }
+    standard: { min: 60, max: 60, maxCopies: 4, label: "Pokémon Estándar", icon: HEROICONS.bolt }
   },
   magic: {
-    standard:  { min: 60, max: null, maxCopies: 4, label: "Magic Standard", icon: HEROICONS.rectangleStack },
+    standard:  { min: 60, max: null, maxCopies: 4, label: "Magic Estándar", icon: HEROICONS.rectangleStack },
     commander: { min: 100, max: 100, maxCopies: 1, label: "Magic Commander", icon: HEROICONS.trophy }
   }
 };
@@ -50,7 +50,7 @@ function isUnlimited(card, juego) {
     return /\bBasic\b.*\bLand\b/.test(card.typeLine || "") || BASIC_LANDS.includes(nombre);
   }
   if (juego === "pokemon") {
-    if (card.supertype === "Energy" && (card.subtypes || []).includes("Basic")) return true;
+    if (clasePokemon(card) === "Energy" && subtiposPokemon(card).includes("Basic")) return true;
     return BASIC_ENERGIES.includes(nombre); // Mazos guardados antes de añadir supertype
   }
   return false;
@@ -83,8 +83,8 @@ function checkDeck(cards, juego, formato) {
   const errores = [], avisos = [];
   let sinDatos = 0;
   const total = cards.reduce((s, e) => s + e.qty, 0);
-  if (total < rules.min) errores.push(`Faltan ${rules.min - total} carta(s) para llegar a ${rules.min}.`);
-  if (rules.max && total > rules.max) errores.push(`Sobran ${total - rules.max} carta(s): el máximo es ${rules.max}.`);
+  if (total < rules.min) errores.push(`${rules.min - total === 1 ? "Falta" : "Faltan"} ${plural(rules.min - total, "carta")} para llegar a ${rules.min}.`);
+  if (rules.max && total > rules.max) errores.push(`${total - rules.max === 1 ? "Sobra" : "Sobran"} ${plural(total - rules.max, "carta")}: el máximo es ${rules.max}.`);
 
   const ajenas = cards.filter(e => e.card.tipo && e.card.tipo !== juego);
   if (ajenas.length) errores.push(`Hay cartas de otro juego: ${ajenas.map(e => e.card.nombre).join(", ")}.`);
@@ -111,8 +111,9 @@ function checkDeck(cards, juego, formato) {
     else if (estado === "restricted" && qty > 1) errores.push(`${card.nombre} está restringida a 1 copia.`);
   });
 
-  if (juego === "pokemon" && total >= rules.min && propias.every(e => e.card.supertype)
-      && !propias.some(e => /^pok[eé]mon/i.test(e.card.supertype) && (e.card.subtypes || []).includes("Basic")))
+  // Un Pokémon guardado sin su fase podría ser el Básico que falta: solo se avisa si se conocen todas
+  const pokemons = propias.filter(e => clasePokemon(e.card) === "Pokémon").map(e => subtiposPokemon(e.card));
+  if (juego === "pokemon" && total >= rules.min && propias.every(e => e.card.supertype) && pokemons.every(s => s.length && !s.includes("Basic")))
     errores.push("No tiene ningún Pokémon Básico.");
 
   if (formato === "commander" && juego === "magic") {
@@ -162,7 +163,7 @@ function addCardToDeck(card, juego) {
     const copias = currentDeck.filter(e => nombreRegla(e.card) === nombreRegla(card)).reduce((n, e) => n + e.qty, 0);
     const maximo = card.maxCopias ?? rules.maxCopies;
     if (copias >= maximo) {
-      showDeckToast(`Máximo ${maximo} copia(s) en ${rules.label}`, "warn");
+      showDeckToast(`Máximo ${plural(maximo, "copia")} en ${rules.label}`, "warn");
       return;
     }
   }
@@ -252,14 +253,14 @@ function renderDeckStats() {
   
   // Verde solo si cumple todas las reglas comprobadas; ámbar si queda algo por confirmar
   if (!completo) fill.style.background = "var(--accent-color)";
-  else if (errores.length) fill.style.background = "#f87171";
-  else if (avisos.length || sinDatos) fill.style.background = "#f5c842";
-  else fill.style.background = "#4ade80";
+  else if (errores.length) fill.style.background = "var(--down-on-dark)";
+  else if (avisos.length || sinDatos) fill.style.background = "var(--warn)";
+  else fill.style.background = "var(--up-on-dark)";
 
   document.getElementById("deck-problems").innerHTML = !total ? "" : [
     ...errores.map(t => `<li class="dp-error">${esc(t)}</li>`),
     ...avisos.map(t => `<li class="dp-warn">${esc(t)}</li>`),
-    sinDatos ? `<li class="dp-warn">No se sabe si ${sinDatos} carta(s) son legales. <button type="button" class="link-btn" onclick="refreshDeckPrices()">Comprobar ahora</button></li>` : "",
+    sinDatos ? `<li class="dp-warn">No se sabe si ${sinDatos === 1 ? "1 carta es legal" : `${sinDatos} cartas son legales`}. <button type="button" class="link-btn" onclick="refreshDeckPrices()">Comprobar ahora</button></li>` : "",
     !errores.length && !avisos.length && !sinDatos ? `<li class="dp-ok">Cumple las reglas de ${esc(rules.label)}.</li>` : ""
   ].join("");
 
@@ -283,15 +284,15 @@ function renderDeckMetrics() {
   if (juegoDelMazo() === "pokemon") {
     let pkm = 0, tra = 0, ene = 0;
     currentDeck.forEach(e => {
-      const type = (e.card.supertype || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
-      if (type.includes("pokemon")) pkm += e.qty;
-      else if (type.includes("trainer")) tra += e.qty;
-      else if (type.includes("energy")) ene += e.qty;
+      const clase = clasePokemon(e.card);
+      if (clase === "Pokémon") pkm += e.qty;
+      else if (clase === "Trainer") tra += e.qty;
+      else if (clase === "Energy") ene += e.qty;
     });
     html = `
-      <div><strong>PKM:</strong> ${pkm}</div>
-      <div><strong>TRA:</strong> ${tra}</div>
-      <div><strong>ENE:</strong> ${ene}</div>
+      <div><strong>Pokémon</strong> ${pkm}</div>
+      <div><strong>Entrenador</strong> ${tra}</div>
+      <div><strong>Energía</strong> ${ene}</div>
     `;
   } else {
     let cre = 0, lan = 0, spe = 0;
@@ -302,9 +303,9 @@ function renderDeckMetrics() {
       else spe += e.qty;
     });
     html = `
-      <div><strong>CRE:</strong> ${cre}</div>
-      <div><strong>LAN:</strong> ${lan}</div>
-      <div><strong>SPE:</strong> ${spe}</div>
+      <div><strong>Criaturas</strong> ${cre}</div>
+      <div><strong>Tierras</strong> ${lan}</div>
+      <div><strong>Otras</strong> ${spe}</div>
     `;
   }
   metricsContainer.innerHTML = html;
@@ -394,7 +395,7 @@ function renderDeckLibrary() {
       <div class="sdi-icon">${rules.icon}</div>
       <div class="sdi-info">
         <p class="sdi-name">${esc(deck.nombre)}</p>
-        <p class="sdi-meta">${deck.total} cartas • ${esc(deckValueText(deck))} • ${rules.label}</p>
+        <p class="sdi-meta">${plural(deck.total, "carta")} · ${esc(deckValueText(deck))} · ${rules.label}</p>
       </div>
       <div class="sdi-actions">
         <button class="sdi-btn danger" onclick="event.stopPropagation(); deleteDeck(${idx})" aria-label="Borrar mazo">${HEROICONS.trash}</button>
@@ -494,7 +495,7 @@ function showDeckToast(msg, type, deshacer) {
   const toast = document.createElement("div");
   toast.setAttribute("role", "status");
   toast.className = "app-toast";
-  toast.style.background = type === "success" ? "#4ade80" : "#f5c842";
+  toast.style.background = type === "success" ? "var(--up-on-dark)" : "var(--warn)";
   toast.textContent = msg;
   if (deshacer) {
     const btn = document.createElement("button");

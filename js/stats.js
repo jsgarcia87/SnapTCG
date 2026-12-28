@@ -72,11 +72,7 @@ function magicCategory(card) {
 }
 
 function pokemonCategory(card) {
-  const s = (card.supertype || "").toLowerCase();
-  if (s.includes("pok")) return "Pokémon";
-  if (s.includes("trainer")) return "Entrenadores";
-  if (s.includes("energy")) return "Energías";
-  return "Otros";
+  return { "Pokémon": "Pokémon", Trainer: "Entrenadores", Energy: "Energías" }[clasePokemon(card)] || "Otros";
 }
 
 function hasCardData(card, juego) {
@@ -110,7 +106,7 @@ function analyzeDeck(deck, juego) {
     } else {
       const cat = pokemonCategory(card);
       res.categories[cat] = (res.categories[cat] || 0) + qty;
-      const subs = card.subtypes || [];
+      const subs = subtiposPokemon(card);
       if (cat === "Pokémon" && subs.includes("Basic")) res.basics += qty;
       if (cat === "Energías") {
         res.energies += qty;
@@ -173,7 +169,7 @@ const MANA_NAMES  = { W: "Blanco", U: "Azul", B: "Negro", R: "Rojo", G: "Verde" 
 function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 }
-function pct(p) { return (p * 100).toFixed(p >= 0.995 || p === 0 ? 0 : 1) + "%"; }
+function pct(p) { return formatPct(p * 100, { dec: p >= 0.995 ? 0 : 1 }); }
 
 function barRow(label, value, max, text, color) {
   const w = max > 0 ? Math.max(value > 0 ? 3 : 0, (value / max) * 100) : 0;
@@ -204,7 +200,7 @@ function renderDeckAnalysis() {
   let html = "";
 
   if (a.missingData > 0) {
-    html += `<div class="an-warn">${a.missingData} carta(s) guardadas sin datos de tipo. Vuelve a añadirlas desde el buscador para incluirlas en el análisis.</div>`;
+    html += `<div class="an-warn">${plural(a.missingData, "carta guardada", "cartas guardadas")} sin datos de tipo. Vuelve a añadir${a.missingData === 1 ? "la" : "las"} desde el buscador para que ${a.missingData === 1 ? "cuente" : "cuenten"} en el análisis.</div>`;
   }
 
   /* — Composición — */
@@ -212,7 +208,7 @@ function renderDeckAnalysis() {
   const catMax = Math.max(1, ...catEntries.map(e => e[1]));
   html += `<div class="an-card"><h3>Composición</h3>${catEntries.map(([k, v]) => barRow(k, v, catMax, `${v} · ${pct(v / N)}`)).join("") || '<div class="an-muted">Sin datos</div>'}`;
   if (juegoDelMazo() === "pokemon" && Object.keys(a.subtypes).length) {
-    html += `<div class="an-sub">Subtipos</div>` + Object.entries(a.subtypes).sort((x, y) => y[1] - x[1]).map(([k, v]) => barRow(k, v, catMax, v)).join("");
+    html += `<div class="an-sub">Subtipos</div>` + Object.entries(a.subtypes).sort((x, y) => y[1] - x[1]).map(([k, v]) => barRow(TIPO_ES[k] || k, v, catMax, v)).join("");
   }
   html += `</div>`;
 
@@ -269,7 +265,7 @@ function renderDeckAnalysis() {
   const sel = currentDeck.find(e => e.card.id === analysisCardId);
   const Kc = sel.qty;
   html += `<div class="an-card"><h3>Probabilidad de robar una carta</h3>
-    <select class="gt-btn an-select" onchange="analysisCardId=this.value; renderDeckAnalysis()">
+    <select class="gt-btn an-select" aria-label="Carta" onchange="analysisCardId=this.value; renderDeckAnalysis()">
       ${currentDeck.map(e => `<option value="${esc(e.card.id)}" ${e.card.id === analysisCardId ? "selected" : ""}>${esc(e.card.nombre)} (x${e.qty})</option>`).join("")}
     </select>`;
   if (N >= 8) {
@@ -281,7 +277,7 @@ function renderDeckAnalysis() {
     });
     html += `</table>`;
     if (juegoDelMazo() === "pokemon") {
-      html += `<div class="an-muted">Riesgo de que las ${Kc} copia(s) estén todas en los 6 premios: <strong>${pct(hyperPMF(N, Kc, 6, Kc))}</strong></div>`;
+      html += `<div class="an-muted">Riesgo de que ${Kc === 1 ? "la única copia esté" : `las ${Kc} copias estén todas`} en los 6 premios: <strong>${pct(hyperPMF(N, Kc, 6, Kc))}</strong></div>`;
     }
   }
   html += `</div>`;
@@ -289,7 +285,7 @@ function renderDeckAnalysis() {
   /* — Valor — */
   const antiguo = timeAgo(a.precioMasAntiguo);
   html += `<div class="an-card"><h3>Valor del mazo</h3>
-    <div class="an-muted">Total: <strong>${formatValue(a.valor)}</strong>${a.valor.missing ? ` · ${a.valor.missing} carta(s) sin precio` : ""}</div>
+    <div class="an-muted">Total: <strong>${formatValue(a.valor)}</strong>${a.valor.missing ? ` · ${plural(a.valor.missing, "carta")} sin precio` : ""}</div>
     ${a.valor.usd > 0 ? `<div class="an-muted">Hay cartas en dólares (TCGplayer): no se convierten a euros.</div>` : ""}
     ${a.top.map(t => barRow(t.nombre + (t.qty > 1 ? ` x${t.qty}` : ""), t.precio, a.top[0].precio, formatMoney(t.precio, t.moneda))).join("")}
     <div class="an-muted">Precios${antiguo ? ` de ${antiguo}` : " sin fecha"}</div>

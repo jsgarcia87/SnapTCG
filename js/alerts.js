@@ -136,7 +136,7 @@ function evaluateAlerts() {
     const t = getCardActiveTrend(card);
     const d7 = t && t.d7;
     if (d7 == null || Math.abs(d7) < umbral) return;
-    out.push({ tipo: d7 > 0 ? "up" : "down", card, texto: `${d7 > 0 ? "sube" : "baja"} un ${Math.abs(d7).toFixed(0)}% en 7 días`, open: openFor(card, key) });
+    out.push({ tipo: d7 > 0 ? "up" : "down", card, texto: `${d7 > 0 ? "sube" : "baja"} un ${formatPct(d7, { dec: 0 })} en 7 días`, open: openFor(card, key) });
   });
   return out;
 }
@@ -150,7 +150,7 @@ function alertsHtml() {
       <input type="number" min="1" max="100" step="1" value="${umbral}" onchange="setAlertPct(this.value)" aria-label="Umbral de movimiento en porcentaje"> %</label>`;
   if (!list.length) {
     return `${ctrl}<div class="hpc-empty-state"><p class="hpc-empty-title">Sin alertas ahora</p>
-      <p class="hpc-empty-desc">${watchlist.length ? `Siguiendo ${watchlist.length} carta(s). ` : ""}Abre una carta y pulsa «Seguir» para fijar un precio objetivo.</p></div>`;
+      <p class="hpc-empty-desc">${watchlist.length ? `Siguiendo ${plural(watchlist.length, "carta")}. ` : ""}Abre una carta y pulsa «Seguir» para fijar un precio objetivo.</p></div>`;
   }
   return ctrl + list.map(a => `
     <div class="alert-row-item alert-${a.tipo}" onclick="${a.open}" role="button" tabindex="0">

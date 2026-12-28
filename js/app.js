@@ -23,7 +23,6 @@ function setGame(juego) {
   try { localStorage.setItem("snaptcg_game", juego); } catch { /* opcional */ }
 
   const esMagic = juego === "magic";
-  // Hay un selector de juego en Buscar y otro en el editor de mazos: se mantienen sincronizados
   document.querySelectorAll(".game-toggle [data-game]").forEach(btn => {
     const activo = btn.dataset.game === juego;
     btn.classList.toggle("active-pokemon", activo && !esMagic);
@@ -39,6 +38,12 @@ function setGame(juego) {
   cancelarBusqueda();
   rawSearchResults = [];
   resetUI();
+}
+
+/** Selector de la cabecera, el único: en Mazos cambia también el juego del mazo abierto. */
+function elegirJuego(juego) {
+  if (document.getElementById("tab-deck").classList.contains("active")) setDeckGame(juego);
+  else setGame(juego);
 }
 
 // ─────────────────────────────────────────────
@@ -116,12 +121,9 @@ let cardCondition = "NM";
 function setSearchFilter(type, val) {
   searchFilters[type] = val;
 
-  // Actualizar clase activa en los botones de filtro
-  document.querySelectorAll(`#search-filter-bar [data-filter="${type}"]`).forEach(btn => {
-    btn.classList.toggle("active", btn.dataset.value === val);
-  });
-  const sortSelect = document.getElementById("search-sort-select");
-  if (sortSelect && type === "sort") sortSelect.value = val;
+  // El idioma también puede llegar desde el escáner
+  const select = document.querySelector(`#search-filter-bar [data-filter="${type}"]`);
+  if (select) select.value = val;
 
   // Si cambia el idioma y hay un texto de búsqueda, relanzar búsqueda
   if (type === "lang") {
@@ -247,11 +249,11 @@ function renderizarLista(resultados, abrirUnica = false) {
     
     let finishBadge = "";
     if (isHolo) {
-      finishBadge = `<span class="badge-finish holo" title="Holográfica / Foil">Holo</span>`;
+      finishBadge = `<span class="badge-finish holo" title="Holo">Holo</span>`;
     } else if (isReverse) {
-      finishBadge = `<span class="badge-finish reverse" title="Reverse Holo">Rev Holo</span>`;
+      finishBadge = `<span class="badge-finish reverse" title="Reverse">Reverse</span>`;
     } else if (carta.variants?.firstEdition) {
-      finishBadge = `<span class="badge-finish first-ed" title="1ª Edición">1st Ed</span>`;
+      finishBadge = `<span class="badge-finish first-ed" title="1ª edición">1ª ed.</span>`;
     }
 
     const cardEl = document.createElement("article");
@@ -296,13 +298,13 @@ function pintarVariantesModal(carta) {
     variants.push({ key: "normal", label: "Normal", isFoil: false });
   }
   if (vObj.holo || (!carta.variants && carta.precioFoil > 0)) {
-    variants.push({ key: "holo", label: "Holofoil", isFoil: true });
+    variants.push({ key: "holo", label: "Holo", isFoil: true });
   }
   if (vObj.reverse) {
-    variants.push({ key: "reverse", label: "Reverse Holo", isFoil: true });
+    variants.push({ key: "reverse", label: "Reverse", isFoil: true });
   }
   if (vObj.firstEdition) {
-    variants.push({ key: "firstEdition", label: "1st Edition", isFoil: false });
+    variants.push({ key: "firstEdition", label: "1ª edición", isFoil: false });
   }
 
   // Fallback si no tiene variantes detectadas
@@ -421,9 +423,9 @@ function pintarPrecioModal(carta) {
   main.textContent = carta.preciosCargados === false && carta.tipo === "pokemon" ? "…"
     : activePrice != null ? formatMoney(activePrice, carta.moneda) : "Sin precio";
 
-  sec.textContent = (carta.set || "Edición Desconocida") + (carta.localId ? ` · #${carta.localId}` : "");
+  sec.textContent = (carta.set || "Edición desconocida") + (carta.localId ? ` · #${carta.localId}` : "");
   if (carta.selectedVariant && carta.selectedVariant !== "normal") {
-    sec.innerHTML += ` • <span class="detail-variant">${formatVariantName(carta.selectedVariant)}</span>`;
+    sec.innerHTML += ` · <span class="detail-variant">${formatVariantName(carta.selectedVariant)}</span>`;
   }
 
   // Estadísticas Mín / Media / Máx de mercado estilo Collectr
@@ -600,7 +602,7 @@ function pintarChipsModal(carta) {
   if (carta.rarity) chips.push(carta.rarity);
   if (carta.setCode) chips.push(carta.setCode.toUpperCase());
   if (carta.tipo === "magic" && carta.typeLine) chips.push(carta.typeLine);
-  if (carta.tipo === "pokemon") { if (carta.supertype) chips.push(carta.supertype); (carta.subtypes || []).forEach(t => chips.push(t)); }
+  if (carta.tipo === "pokemon") [clasePokemon(carta), ...subtiposPokemon(carta)].filter(Boolean).forEach(t => chips.push(TIPO_ES[t] || t));
   document.getElementById("card-chips").innerHTML = chips.map(c => `<span class="chip">${esc(c)}</span>`).join("");
 }
 
@@ -643,7 +645,7 @@ function pintarGananciaModal(carta, entrada = entradaActual(carta)) {
   const pl = pnlOf(origen, entrada ? entrada.qty : 1);
   if (!pl) { el.textContent = ""; el.className = "detail-pl"; return; }
   el.className = "detail-pl " + (pl.ganancia >= 0 ? "pl-up" : "pl-down");
-  el.textContent = (entrada ? `Tus ${entrada.qty} carta(s): ` : "Por carta: ") + formatPnL(pl.ganancia, pl.pct);
+  el.textContent = (entrada ? entrada.qty === 1 ? "Tu carta: " : `Tus ${entrada.qty} cartas: ` : "Por carta: ") + formatPnL(pl.ganancia, pl.pct);
 }
 
 function onCostInput(v) {
@@ -741,10 +743,10 @@ function actualizarVistaHistorial() {
     item.setAttribute("tabindex", "0");
     item.onclick = () => abrirDetalle(c);
     item.innerHTML = `
-      <img src="${esc(c.imagenThumb)}" alt="" style="width:32px; height:44px; border-radius:4px; object-fit:cover;">
-      <div style="flex:1; min-width:0;">
-        <p style="font-size:12px; font-weight:700; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">${esc(c.nombre)}</p>
-        <p style="font-size:10px; color:var(--text-muted);">${c.preciosCargados === false ? "Cargando precio…" : formatMoney(getCardActivePrice(c), c.moneda) || "Sin precio"}</p>
+      <img src="${esc(c.imagenThumb)}" alt="">
+      <div class="hi-info">
+        <p class="hi-name">${esc(c.nombre)}</p>
+        <p class="hi-price">${c.preciosCargados === false ? "Cargando precio…" : formatMoney(getCardActivePrice(c), c.moneda) || "Sin precio"}</p>
       </div>
     `;
     lista.appendChild(item);
