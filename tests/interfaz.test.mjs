@@ -56,3 +56,20 @@ test("las tarjetas de la colección no meten un botón dentro de otro y todo des
   for (const [etiqueta] of html.matchAll(/<\/?button\b/g)) { abiertos += etiqueta[1] === "/" ? -1 : 1; assert.ok(abiertos <= 1); }
   for (const [select] of (leer("index.html") + html).replace(/<label[\s\S]*?<\/label>/g, "").matchAll(/<select[^>]*>/g)) assert.match(select, /aria-label/);
 });
+
+test("cambiar de juego cambia los listados de Inicio, Colección, Mazos y escaneadas", async () => {
+  const r = await cargarApp().run(`
+    const c = (id, tipo) => ({ key: id, qty: 1, card: { id, nombre: id, tipo, set: "", moneda: "eur", precio: 5, tendencia: { d7: 20 } } });
+    collection = [c("Pika", "pokemon"), c("Bolt", "magic")]; sesionCartas = collection.map(e => e.card);
+    allDecks = collection.map((e, i) => ({ id: i, nombre: "Mazo " + e.key, juego: e.card.tipo, formato: "standard", cards: [e], total: 1 }));
+    renderHome = () => {};
+    const ver = () => { const textos = [recentCardsHtml(), alertsHtml(), activeDeckHtml(), document.getElementById("collection-body").innerHTML, sesionVisible().map(x => x.nombre).join()];
+      return textos.map(t => (t.includes("Pika") ? "P" : "") + (t.includes("Bolt") ? "M" : "")).join(" "); };
+    renderCollection(); const pokemon = ver();
+    elegirJuego("magic"); const magic = ver();
+    setCollectionFilter("game", "all"); const los2 = ver().split(" ")[3];
+    elegirJuego("magic"); const vuelta = ver();
+    collection = collection.slice(0, 1);
+    return { pokemon, magic, los2, vuelta, sinMagic: recentCardsHtml().includes("Ver las de Pokémon") };`);
+  assert.deepEqual(r, { pokemon: "P P P P P", magic: "M M M M M", los2: "PM", vuelta: "M M M M M", sinMagic: true });
+});

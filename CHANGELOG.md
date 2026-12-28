@@ -4,6 +4,18 @@ Todos los cambios notables de este proyecto se documentan en este archivo según
 
 ---
 
+## [3.23.0] - 2026-12-28
+
+### Pokémon o Magic
+- El selector de la cabecera cambia todos los listados: «Suben y bajan», últimas cartas y mazo activo en Inicio; las escaneadas; la colección, y los mazos guardados. Antes solo cambiaba el buscador.
+- Con resultados a la vista en Buscar, la búsqueda se repite en el otro juego.
+- La colección dice encima de la lista qué juego ves, cuántas cartas son y cuánto valen. En Filtros se pueden ver los dos juegos juntos.
+- Cada juego tiene su propio mazo abierto: al cambiar, el otro se guarda aparte tal como estaba. Antes el editor no dejaba cambiar.
+- Los totales siguen siendo de toda la colección. En Inicio, debajo del valor total, sale lo que vale la parte del juego elegido.
+- Un precio objetivo alcanzado avisa sea del juego que sea.
+
+---
+
 ## [3.22.0] - 2026-12-28
 
 ### Inicio

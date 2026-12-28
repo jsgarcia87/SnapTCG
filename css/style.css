@@ -2817,6 +2817,12 @@ body.mode-magic { --game-rgb: var(--mtg-accent-rgb); }   /* el juego solo tiñe 
 .alert-threshold input { width: 64px; min-height: 44px; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border-color); background: var(--surface-color); color: inherit; font: inherit; }
 .objetivo-row { margin-bottom: 12px; background: var(--surface-hover); }
 
+.sin-cartas { display: block; margin: 0 auto; font-size: var(--fs-s); text-align: center; }
+.mcd-juego { font-size: var(--fs-s); color: var(--on-dark-muted); }
+.mcd-juego strong { color: var(--on-dark); }
+.col-resumen { margin: 0 0 12px; font-size: var(--fs-s); color: var(--text-secondary); }
+.col-resumen strong { color: var(--text-primary); }
+
 /* Análisis, avisos y herramientas de la colección */
 .an-sub { margin: 14px 0 4px; font-size: var(--fs-xs); letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); }
 .stale-banner { margin: 0 0 16px; padding: 12px 16px; border-radius: 12px; background: rgba(var(--warn-rgb), 0.14); border: 1px solid rgba(var(--warn-rgb), 0.5); font-size: var(--fs-s); }
