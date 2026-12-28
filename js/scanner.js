@@ -10,7 +10,7 @@
  *  - Detección de desenfoque por movimiento (Varianza Laplaciana en tiempo real)
  *  - Proyección geométrica exacta de la región de interés (ROI)
  *  - Control de hardware: Linterna (Torch) y cambio de cámara
- *  - Síntesis de audio Web Audio API + Retroalimentación háptica
+ *  - Vibración al encontrar la carta
  *  - Carga y análisis de fotos desde galería de imágenes
  */
 
@@ -776,10 +776,8 @@ function dispararExitoEscaneo(nombreCarta, cardCtx = null) {
   const sesion = scanSession;
   scanPaused = true;
   lastRead = nombreCarta;
-  playSuccessChime();
-  triggerHaptic();
 
-  setScannerStatus(`¡CARTA LEÍDA: ${nombreCarta}!`, "success");
+  setScannerStatus(`BUSCANDO: ${nombreCarta}`, "processing");
 
   // Si se detectan caracteres chinos y el filtro estaba en 'all', sincronizar filtro 'zh'
   if (hasChinese(nombreCarta) && typeof searchFilters !== 'undefined' && searchFilters.lang === 'all') {
@@ -789,18 +787,14 @@ function dispararExitoEscaneo(nombreCarta, cardCtx = null) {
     setSearchFilter('lang', 'zh');
   }
 
-  const scannerContainer = document.querySelector('.scanner-container');
-  if (scannerContainer) {
-    scannerContainer.classList.add('scan-success-glow');
-    setTimeout(() => scannerContainer.classList.remove('scan-success-glow'), 1200);
-  }
-
   setTimeout(async () => {
     if (sesion !== scanSession) return;
     const input = document.getElementById('search-input');
     if (input) input.value = nombreCarta;
     const r = await ejecutarBusqueda({ escaneo: true, scanCtx: cardCtx });
     if (sesion !== scanSession || !r) return;
+    if (r === 'reconocida' || r === 'elegir') celebrarLectura();   // solo si hay carta que enseñar
+    if (r === 'notfound') showDeckToast(`No encuentro «${nombreCarta}». Encuadra bien el nombre y espera a que enfoque.`, "warn");
     if (r === 'reconocida' || r === 'notfound') {
       // La cámara sigue abierta y pasa sola a la siguiente carta
       setScannerStatus(r === 'reconocida' ? "PON LA SIGUIENTE CARTA" : `NO ENCONTRADA: ${nombreCarta}`, r === 'reconocida' ? "success" : "motion");
@@ -812,6 +806,15 @@ function dispararExitoEscaneo(nombreCarta, cardCtx = null) {
     mostrarSeguirEscaneando(true);
     if (r === 'elegir') document.getElementById('results-grid').scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, 450);
+}
+
+/** Vibración y brillo del marco al encontrar la carta. */
+function celebrarLectura() {
+  triggerHaptic();
+  const marco = document.querySelector('.scanner-container');
+  if (!marco) return;
+  marco.classList.add('scan-success-glow');
+  setTimeout(() => marco.classList.remove('scan-success-glow'), 1200);
 }
 
 /**
@@ -1171,34 +1174,6 @@ function setScannerStatus(msg, state) {
     statusEl.style.color = 'var(--warn)';
   } else {
     statusEl.style.color = 'var(--accent-color)';
-  }
-}
-
-/**
- * Síntesis de sonido de éxito con Web Audio API (cero dependencias de archivos de audio)
- */
-function playSuccessChime() {
-  try {
-    const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-    if (!AudioContextClass) return;
-    const ctx = new AudioContextClass();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(880, ctx.currentTime);
-    osc.frequency.exponentialRampToValueAtTime(1320, ctx.currentTime + 0.12);
-
-    gain.gain.setValueAtTime(0.12, ctx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.22);
-
-    osc.start();
-    osc.stop(ctx.currentTime + 0.22);
-  } catch (e) {
-    // Ignorar si el navegador bloquea la reproducción automática de audio
   }
 }
 

@@ -7,7 +7,7 @@ Este documento sirve como manual de referencia técnico, arquitectónico y opera
 ## 1. Visión General del Proyecto
 
 - **Nombre del Producto:** Kard Lume (repositorio SnapTCG)
-- **Versión Actual:** 3.21.0
+- **Versión Actual:** 3.21.1
 - **Autor / Estudio:** Sangar Studio
 - **Propósito:** Herramienta web móvil y de escritorio (multi-dispositivo) de alto rendimiento para jugadores y coleccionistas de Trading Card Games (TCG). Permite escanear cartas físicas mediante la cámara con OCR continuo multilingüe (Chino Simplificado y Tradicional, Japonés, Coreano, Español, Inglés), consultar precios de mercado desde APIs públicas (los de la colección se actualizan una vez al día), gestionar colecciones con estética inspirada en el diseño oficial de Figma (Kard Lume Pro) y Collectr, y construir mazos competitivos con validación estricta de reglas de formato (Pokémon Standard, Magic Standard y Commander).
 - **Filosofía Técnica:** **Vanilla Web Stack puro (Zero-Build)**. Sin compiladores, sin bundlers pesados, sin TypeScript o frameworks SPA como React/Vue. Todo se ejecuta directamente en el navegador con HTML5 semántico, CSS3 moderno con variables y JavaScript modular (ES6+).
@@ -143,7 +143,8 @@ SnapTCG/
    - `toggleLinterna()`: Conmuta la linterna/torch en dispositivos móviles mediante `track.applyConstraints({ advanced: [{ torch: state }] })`.
    - `cambiarCamara()`: Alterna entre cámara trasera y delantera.
    - `procesarImagenArchivo(file)`: Carga y analiza fotos de cartas desde la galería o disco con normalización de resolución a máx 1200px.
-   - `playSuccessChime()` & `triggerHaptic()`: Confirmación instantánea por síntesis Web Audio API (880Hz -> 1320Hz) y vibración háptica (`[45, 30, 45]ms`).
+   - `celebrarLectura()`: vibración y brillo del marco, solo cuando hay una carta que enseñar. Sin sonido.
+   - `nombresParecidos()` (api.js): si la cámara lee alguna letra mal, busca el nombre más parecido en `data/nombres/<idioma>.json`. Esas listas se rehacen con `node scripts/nombres-pokemon.mjs` al salir una colección nueva.
 
 4. **`js/deckbuilder.js`**:
    - Reglas de juego (`DECK_RULES`):

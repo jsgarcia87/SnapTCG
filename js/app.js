@@ -784,7 +784,7 @@ async function ejecutarBusqueda({ escaneo = false, scanCtx = null } = {}) {
   const id = ++busquedaActual, vigente = () => id === busquedaActual;
   mostrarCargando(`Buscando "${nombre}"...`);
   try {
-    let resultados = await buscarCartas(nombre, juegoActual, searchFilters.lang);
+    let resultados = await buscarCartas(nombre, juegoActual, searchFilters.lang, { parecidas: escaneo });
     if (!vigente()) return null;
     // Escaneo con cámara: ordena por parecido de diseño y número de coleccionista
     let reconocida = false;
@@ -806,7 +806,10 @@ async function ejecutarBusqueda({ escaneo = false, scanCtx = null } = {}) {
       resetUI();
       document.getElementById("placeholder").style.display = "none";
       if (añadirAHistorial(resultados[0])) showDeckToast(`Apuntada: ${resultados[0].nombre} · ${resultados[0].set}`, "success");
-      hidratarPrecios([resultados[0]], alActualizar);
+      // La apuntada y sus otras ediciones, por si no era esa. La cámara sigue leyendo
+      const coincidencias = resultados.slice(0, 6);
+      renderizarLista(coincidencias);
+      hidratarPrecios(coincidencias, alActualizar);
       return "reconocida";
     }
 

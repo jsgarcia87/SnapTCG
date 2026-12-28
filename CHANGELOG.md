@@ -4,6 +4,17 @@ Todos los cambios notables de este proyecto se documentan en este archivo según
 
 ---
 
+## [3.21.1] - 2026-12-28
+
+### Escáner
+- Ya no suena al leer una carta. La vibración se queda, pero solo cuando encuentra la carta: antes avisaba al leer el texto, aunque luego no hubiera nada.
+- Si la cámara lee alguna letra mal («Pikochu»), busca el nombre más parecido en vez de no enseñar nada.
+- Cuando reconoce una carta y la apunta, enseña también sus otras ediciones, por si no era esa.
+- Si no encuentra la carta, lo dice con lo que ha leído.
+- «Capturar» ya no se sale de la pantalla cuando aparece «Seguir escaneando».
+
+---
+
 ## [3.21.0] - 2026-12-27
 
 Tercera y última tanda de la auditoría de diseño.

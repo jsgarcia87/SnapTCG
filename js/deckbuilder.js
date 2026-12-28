@@ -512,7 +512,7 @@ function showDeckToast(msg, type, deshacer) {
     if (toastDeshacer === toast) toastDeshacer = null;
     toast.style.animation = "toastOut 0.3s forwards";
     setTimeout(() => toast.remove(), 300);
-  }, deshacer ? 7000 : 2000);
+  }, deshacer ? 7000 : type === "warn" ? 4000 : 2000);
 }
 
 let toastDeshacer = null;
